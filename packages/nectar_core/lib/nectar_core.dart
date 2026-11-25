@@ -1,0 +1,11 @@
+/// Nectar's core: data model, balance engine, sheet import, entry checks
+/// and the quick-entry reader. Pure Dart, shared by the Mac and phone apps.
+library;
+
+export 'src/ids.dart';
+export 'src/import_personal_sheet.dart';
+export 'src/ledger.dart';
+export 'src/model.dart';
+export 'src/quick_entry.dart';
+export 'src/money.dart';
+export 'src/validate.dart';
