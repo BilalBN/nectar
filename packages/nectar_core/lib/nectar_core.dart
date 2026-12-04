@@ -2,6 +2,8 @@
 /// and the quick-entry reader. Pure Dart, shared by the Mac and phone apps.
 library;
 
+export 'src/book.dart';
+export 'src/codec.dart';
 export 'src/ids.dart';
 export 'src/import_personal_sheet.dart';
 export 'src/ledger.dart';

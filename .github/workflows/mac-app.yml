@@ -1,0 +1,35 @@
+name: Mac app build
+
+# Builds Nectar.app on every pull request and on main. Download it from the
+# run's Summary page → Artifacts → Nectar-macOS.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Nectar.app
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/nectar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build macos --release
+      - name: Zip the app
+        run: |
+          cd build/macos/Build/Products/Release
+          ditto -c -k --sequesterRsrc --keepParent Nectar.app "$GITHUB_WORKSPACE/Nectar-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nectar-macOS
+          path: Nectar-macOS.zip
+          retention-days: 30

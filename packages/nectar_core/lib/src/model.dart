@@ -136,6 +136,29 @@ class Account {
 
   bool get isCard => kind == AccountKind.creditCard;
 
+  Account copyWith({
+    String? name,
+    List<String>? aliases,
+    AccountKind? kind,
+    Ownership? ownership,
+    Paise? openingBalance,
+    Paise? cardLimit,
+    int? statementDay,
+    int? dueDay,
+  }) => Account(
+    id: id,
+    name: name ?? this.name,
+    kind: kind ?? this.kind,
+    aliases: aliases ?? this.aliases,
+    ownership: ownership ?? this.ownership,
+    holder: holder,
+    last4: last4,
+    openingBalance: openingBalance ?? this.openingBalance,
+    cardLimit: cardLimit ?? this.cardLimit,
+    statementDay: statementDay ?? this.statementDay,
+    dueDay: dueDay ?? this.dueDay,
+  );
+
   bool answersTo(String text) {
     final t = normalizeName(text);
     if (normalizeName(name) == t) return true;

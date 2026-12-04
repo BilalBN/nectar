@@ -13,3 +13,7 @@ pubspec_overrides.yaml
 *.csv
 *.ods
 exports/
+
+# Local-only checks and renders
+**/test/shots/
+**/*_private_test.dart

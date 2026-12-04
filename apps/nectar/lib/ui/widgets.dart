@@ -1,0 +1,242 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'theme.dart';
+
+/// White rounded panel used for every group on a page.
+class Panel extends StatelessWidget {
+  const Panel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.color = NColors.surface,
+    this.borderColor = NColors.border,
+  });
+
+  final Widget child;
+  final EdgeInsets padding;
+  final Color color;
+  final Color borderColor;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: padding,
+    decoration: BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: borderColor),
+    ),
+    child: child,
+  );
+}
+
+/// Label above a big number.
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    this.footnote,
+    this.warn = false,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final Widget? footnote;
+  final bool warn;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tile = Panel(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      color: warn ? NColors.warnTint : NColors.surface,
+      borderColor: warn ? NColors.warnBorder : NColors.border,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: warn ? NColors.warn : NColors.muted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              color: warn ? NColors.warn : NColors.ink,
+            ),
+          ),
+          if (footnote != null) ...[const SizedBox(height: 6), footnote!],
+        ],
+      ),
+    );
+    if (onTap == null) return tile;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(onTap: onTap, child: tile),
+    );
+  }
+}
+
+/// Small coloured label: an entity, a status, a count.
+class Chip2 extends StatelessWidget {
+  const Chip2(this.text, {super.key, required this.fg, required this.bg});
+
+  Chip2.entity(String? entity, {super.key})
+    : text = (entity == null || entity.trim().isEmpty) ? 'Personal' : entity,
+      fg = entityColors(entity).$1,
+      bg = entityColors(entity).$2;
+
+  const Chip2.good(this.text, {super.key})
+    : fg = NColors.accent,
+      bg = NColors.accentTint;
+
+  const Chip2.warn(this.text, {super.key})
+    : fg = NColors.warn,
+      bg = NColors.warnTint;
+
+  const Chip2.quiet(this.text, {super.key})
+    : fg = NColors.muted,
+      bg = NColors.rule;
+
+  const Chip2.info(this.text, {super.key})
+    : fg = NColors.info,
+      bg = NColors.infoTint;
+
+  final String text;
+  final Color fg;
+  final Color bg;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12, color: fg, fontWeight: FontWeight.w500),
+    ),
+  );
+}
+
+/// Page heading with optional actions on the right.
+class PageHeader extends StatelessWidget {
+  const PageHeader(
+    this.title, {
+    super.key,
+    this.subtitle,
+    this.actions = const [],
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      runSpacing: 8,
+      spacing: 12,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
+            ),
+            if (subtitle != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  subtitle!,
+                  style: const TextStyle(fontSize: 13, color: NColors.muted),
+                ),
+              ),
+          ],
+        ),
+        if (actions.isNotEmpty)
+          Wrap(spacing: 8, runSpacing: 8, children: actions),
+      ],
+    ),
+  );
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key, this.trailing});
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+class EmptyNote extends StatelessWidget {
+  const EmptyNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: Text(
+      text,
+      style: const TextStyle(color: NColors.muted, fontSize: 13),
+    ),
+  );
+}
+
+/// Progress bar for spend against a limit.
+class LimitBar extends StatelessWidget {
+  const LimitBar({super.key, required this.fraction});
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final over = fraction > 1;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: LinearProgressIndicator(
+        value: fraction.clamp(0, 1).toDouble(),
+        minHeight: 8,
+        backgroundColor: const Color(0xFFEDEDE8),
+        color: over ? NColors.danger : NColors.accent,
+      ),
+    );
+  }
+}
+
+void showMessage(BuildContext context, String text) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+}

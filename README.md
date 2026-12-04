@@ -9,16 +9,16 @@ Part of the same family as Hive and Comb.
 | Folder | What |
 | --- | --- |
 | `packages/nectar_core` | Shared Dart core: model, balances, import, checks, quick entry |
-| `apps/` | Mac and Android app (next milestone) |
+| `apps/nectar` | Mac app (Android in M2) |
 | `server/` | Encrypted sync on the Comb droplet (later milestone) |
 
 ## Milestones
 
 | | Scope | Status |
 | --- | --- | --- |
-| M0 | Core engine: model, balances matching the sheet, sheet import, quick entry | This branch |
-| M1 | Mac app: ledger, quick add, accounts, cards, Needs review | Next |
-| M2 | Android app + widget, voice entry | |
+| M0 | Core engine: model, balances matching the sheet, sheet import, quick entry | Done |
+| M1 | Mac app: home, ledger, quick add, accounts, cards, dues, Needs review, backups | Done |
+| M2 | Android app + widget, voice entry | Next |
 | M3 | Encrypted sync via the droplet; two-way Google Sheets sync | |
 | M4 | Nightly export to Obsidian and Google Drive; restore test | |
 
