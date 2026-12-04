@@ -9,5 +9,8 @@ export 'src/import_personal_sheet.dart';
 export 'src/ledger.dart';
 export 'src/model.dart';
 export 'src/quick_entry.dart';
+export 'src/sync/engine.dart';
+export 'src/sync/hlc.dart';
+export 'src/sync/synced_book.dart';
 export 'src/money.dart';
 export 'src/validate.dart';

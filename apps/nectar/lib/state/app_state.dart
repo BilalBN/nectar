@@ -1,21 +1,42 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import 'store.dart';
+import 'sync_api.dart';
 
 enum Section { home, ledger, accounts, cards, dues, review, settings }
 
-/// The app's one source of truth. Every change goes through here, is saved
-/// straight away, and redraws the screens that use it.
+/// Makes the HTTP client for a server; tests swap in a fake.
+typedef ApiFactory = SyncApi Function(String server, String? token);
+
+/// The app's one source of truth. Every change goes through here: it is
+/// applied, recorded for sync, saved straight away, and sent to your other
+/// devices shortly after.
 class AppState extends ChangeNotifier {
-  AppState(this.store, {DateTime Function()? clock})
-    : clock = clock ?? DateTime.now;
+  AppState(
+    this.store, {
+    DateTime Function()? clock,
+    ApiFactory? api,
+    this.deviceName = 'Device',
+    this.autoSync = true,
+  }) : clock = clock ?? DateTime.now,
+       _api = api ?? ((s, t) => SyncApi(s, token: t));
 
   final BookStore store;
   final DateTime Function() clock;
+  final ApiFactory _api;
+  final String deviceName;
 
-  NectarBook? _book;
-  NectarBook? get book => _book;
+  /// Off in tests, so nothing runs on timers.
+  final bool autoSync;
+
+  SyncedBook? _synced;
+  NectarBook? get book => _synced?.book;
+  SyncState? get syncState => _synced?.sync;
+
   bool loading = true;
   String? loadError;
   String? saveError;
@@ -26,16 +47,30 @@ class AppState extends ChangeNotifier {
   String? selectedTxnId;
 
   QuickEntry? _quick;
-  QuickEntry get quick => _quick ??= _book!.quickEntry(clock: clock);
+  QuickEntry get quick => _quick ??= book!.quickEntry(clock: clock);
 
-  Ledger get ledger => _book!.ledger;
+  Ledger get ledger => book!.ledger;
   DateTime get today => dateOnly(clock());
+
+  // ------------------------------------------------------------ loading
 
   Future<void> load() async {
     loading = true;
     notifyListeners();
     try {
-      _book = await store.load();
+      _prefs = await store.loadPrefs();
+      locked = lockEnabled;
+      final saved = await store.load();
+      if (saved != null) {
+        final fresh = saved.sync == null;
+        _synced = SyncedBook(saved.book, saved.sync ?? SyncState.fresh());
+        // A book from before sync existed: record all of it once, so it
+        // goes up when sync is set up.
+        if (fresh) {
+          _synced!.recordEverything();
+          await store.save(book!, syncState!);
+        }
+      }
       loadError = null;
     } catch (e) {
       loadError = '$e';
@@ -43,18 +78,25 @@ class AppState extends ChangeNotifier {
     loading = false;
     _quick = null;
     notifyListeners();
+    _startTimers();
+    if (isSyncSetUp) unawaited(syncNow());
   }
 
   Future<void> _changed() async {
     _quick = null;
     notifyListeners();
+    await _save();
+    notifyListeners();
+    _syncSoon();
+  }
+
+  Future<void> _save() async {
     try {
-      await store.save(_book!);
+      await store.save(book!, syncState!);
       saveError = null;
     } catch (e) {
       saveError = 'Could not save: $e';
     }
-    notifyListeners();
   }
 
   void go(Section p) {
@@ -69,30 +111,36 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------------- setup
 
-  /// Starts from the Personal Finance sheet. Returns how many rows need a
-  /// look.
+  /// Starts from (or refreshes with) the Personal Finance sheet. Returns
+  /// how many rows need a look. On a synced book, entries no longer in the
+  /// sheet are removed on every device.
   Future<int> importSheet(List<int> bytes) async {
     final imp = PersonalSheetImport.fromXlsx(bytes);
-    _book = NectarBook.fromImport(imp);
-    page = _book!.review.isNotEmpty ? Section.review : Section.home;
-    await _changed();
-    return _book!.review.length;
+    await _replace(NectarBook.fromImport(imp));
+    page = book!.review.isNotEmpty ? Section.review : Section.home;
+    notifyListeners();
+    return book!.review.length;
   }
 
   /// Replaces everything with a restored backup.
   Future<void> replaceBook(NectarBook b) async {
-    _book = b;
+    await _replace(b);
     selectedTxnId = null;
     page = Section.home;
-    await _changed();
+    notifyListeners();
   }
 
-  Future<void> startEmpty() async {
-    _book = NectarBook(
+  Future<void> startEmpty() => _replace(
+    NectarBook(
       startDate: DateTime.utc(today.year, today.month),
       entities: ['Personal', 'CAX', 'C4B', 'Antcep', 'Gridnova'],
       accounts: [Account(id: 'acc-cash', name: 'Cash', kind: AccountKind.cash)],
-    );
+    ),
+  );
+
+  Future<void> _replace(NectarBook b) async {
+    _synced = SyncedBook(b, syncState ?? SyncState.fresh());
+    _synced!.recordEverything();
     await _changed();
   }
 
@@ -100,78 +148,82 @@ class AppState extends ChangeNotifier {
 
   /// Saves a confirmed draft. Returns the issues if it isn't complete.
   Future<List<Issue>> saveDraft(Draft d, {String? editingId}) async {
-    final (t, issues) = _book!.entryFromDraft(d, id: editingId);
+    final (t, issues) = book!.entryFromDraft(d, id: editingId);
     if (t == null) return issues;
     final old = editingId == null
         ? null
-        : _book!.txns.where((x) => x.id == editingId).firstOrNull;
+        : book!.txns.where((x) => x.id == editingId).firstOrNull;
     // Keep where an edited entry came from (sheet row, import).
-    final keep = old == null
-        ? t
-        : Txn(
-            id: t.id,
-            date: t.date,
-            type: t.type,
-            amount: t.amount,
-            accountId: t.accountId,
-            toAccountId: t.toAccountId,
-            description: t.description,
-            category: t.category,
-            entity: t.entity,
-            claim: t.claim,
-            partyId: t.partyId,
-            notes: old.notes,
-            source: old.source,
-            sheetRef: old.sheetRef,
-          );
-    _book!.saveTxn(keep);
+    _synced!.putTxn(
+      old == null
+          ? t
+          : _withOrigin(
+              t,
+              notes: old.notes,
+              source: old.source,
+              ref: old.sheetRef,
+            ),
+    );
     await _changed();
     return const [];
   }
 
+  Txn _withOrigin(
+    Txn t, {
+    String? notes,
+    required TxnSource source,
+    String? ref,
+  }) => Txn(
+    id: t.id,
+    date: t.date,
+    type: t.type,
+    amount: t.amount,
+    accountId: t.accountId,
+    toAccountId: t.toAccountId,
+    description: t.description,
+    category: t.category,
+    entity: t.entity,
+    claim: t.claim,
+    partyId: t.partyId,
+    notes: notes,
+    source: source,
+    sheetRef: ref,
+  );
+
   Future<void> deleteTxn(String id) async {
-    _book!.deleteTxn(id);
+    _synced!.deleteTxn(id);
     if (selectedTxnId == id) selectedTxnId = null;
     await _changed();
   }
 
   /// Fixes a held-back row by saving the corrected draft.
   Future<List<Issue>> fixReview(String reviewId, Draft d) async {
-    final item = _book!.review.firstWhere((r) => r.id == reviewId);
-    final (t, issues) = _book!.entryFromDraft(d);
+    final item = book!.review.firstWhere((r) => r.id == reviewId);
+    final (t, issues) = book!.entryFromDraft(d);
     if (t == null) return issues;
-    _book!.saveTxn(
-      Txn(
-        id: t.id,
-        date: t.date,
-        type: t.type,
-        amount: t.amount,
-        accountId: t.accountId,
-        toAccountId: t.toAccountId,
-        description: t.description,
-        category: t.category,
-        entity: t.entity,
-        claim: t.claim,
-        partyId: t.partyId,
-        notes: item.raw.notes,
-        source: TxnSource.sheet,
-        sheetRef: item.raw.ref,
-      ),
-    );
-    _book!.review.removeWhere((r) => r.id == reviewId);
+    _synced!
+      ..putTxn(
+        _withOrigin(
+          t,
+          notes: item.raw.notes,
+          source: TxnSource.sheet,
+          ref: item.raw.ref,
+        ),
+      )
+      ..deleteReview(reviewId);
     await _changed();
     return const [];
   }
 
   Future<void> dismissReview(String reviewId) async {
-    _book!.review.removeWhere((r) => r.id == reviewId);
+    _synced!.deleteReview(reviewId);
     await _changed();
   }
 
   /// A draft pre-filled from a held-back row, matching names to accounts.
   Draft draftFromReview(ReviewItem item) {
     final r = item.raw;
-    final b = _book!;
+    final b = book!;
     String? acc(String? n) => n == null
         ? null
         : b.accounts.where((a) => a.answersTo(n)).firstOrNull?.id;
@@ -211,22 +263,235 @@ class AppState extends ChangeNotifier {
   // ---------------------------------------------------------- accounts
 
   Future<void> setActualBalance(String accountId, Paise amount) async {
-    _book!.setActualBalance(accountId, amount, today);
+    _synced!.setActual(accountId, amount, today);
     await _changed();
   }
 
   Future<void> saveAccount(Account a) async {
-    _book!.saveAccount(a);
+    _synced!.putAccount(a);
     await _changed();
   }
 
   Future<void> addStatement(CardStatement s) async {
-    _book!.addStatement(s);
+    _synced!.putStatement(s);
     await _changed();
   }
 
   Future<void> setMonthlyLimit(Paise? limit) async {
-    _book!.monthlyLimit = limit;
+    _synced!.setMeta(monthlyLimit: limit, clearLimit: limit == null);
     await _changed();
   }
+
+  // ------------------------------------------------- this device only
+
+  Map<String, Object?> _prefs = {};
+
+  /// Speech language for voice entry, e.g. en_IN, ml_IN, hi_IN.
+  String get voiceLocale => (_prefs['voiceLocale'] as String?) ?? 'en_IN';
+
+  /// Ask for fingerprint or device PIN when the app starts. On by default
+  /// on phones.
+  bool get lockEnabled =>
+      (_prefs['lock'] as bool?) ?? (Platform.isAndroid || Platform.isIOS);
+
+  /// True until unlocked after a restart (or after Lock now).
+  bool locked = false;
+
+  Future<void> setPref(String key, Object? value) async {
+    _prefs[key] = value;
+    await store.savePrefs(_prefs);
+    notifyListeners();
+  }
+
+  void unlock() {
+    locked = false;
+    notifyListeners();
+  }
+
+  void lockNow() {
+    if (!lockEnabled) return;
+    locked = true;
+    notifyListeners();
+  }
+
+  /// Set by the home-screen widget: open quick add (by voice or typing).
+  ({bool voice})? pendingAdd;
+
+  void requestAdd({required bool voice}) {
+    pendingAdd = (voice: voice);
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------- sync
+
+  bool get isSyncSetUp => syncState?.isSetUp ?? false;
+  bool syncing = false;
+  String? syncError;
+  bool syncOffline = false;
+  int get pendingChanges => syncState?.outbox.length ?? 0;
+  DateTime? get lastSynced => syncState?.lastSyncedAt;
+
+  Timer? _soon;
+  Timer? _every;
+  bool _again = false;
+
+  void _startTimers() {
+    if (!autoSync) return;
+    _every?.cancel();
+    _every = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (isSyncSetUp) unawaited(syncNow());
+    });
+  }
+
+  void _syncSoon() {
+    if (!autoSync || !isSyncSetUp) return;
+    _soon?.cancel();
+    _soon = Timer(const Duration(seconds: 2), () => unawaited(syncNow()));
+  }
+
+  /// Call when the app comes back to the front.
+  void resumed() {
+    if (isSyncSetUp) unawaited(syncNow());
+  }
+
+  SyncApi _client() => _api(syncState!.serverUrl!, syncState!.deviceToken);
+
+  /// Sends waiting changes and fetches new ones. Safe to call any time;
+  /// overlapping calls are merged.
+  Future<void> syncNow() async {
+    if (!isSyncSetUp || book == null) return;
+    if (syncing) {
+      _again = true;
+      return;
+    }
+    syncing = true;
+    notifyListeners();
+    try {
+      final engine = SyncEngine(
+        _synced!,
+        BookCipher.fromBase64(syncState!.bookKey!),
+        _client(),
+      );
+      final report = await engine.syncOnce(now: clock());
+      syncError = null;
+      syncOffline = false;
+      if (report.applied > 0) _quick = null;
+    } on SyncError catch (e) {
+      syncError = e.message;
+      syncOffline = e.offline;
+    } catch (e) {
+      syncError = e.toString().contains('SecretBox')
+          ? 'Some changes were sealed with a different key. Check the recovery key you used.'
+          : 'Sync stopped: $e';
+    }
+    await _save();
+    syncing = false;
+    notifyListeners();
+    if (_again) {
+      _again = false;
+      await syncNow();
+    }
+  }
+
+  /// First device: sign in to the server with the setup code from the
+  /// droplet. With [recoveryKey], this device reads an existing book
+  /// (all your other devices were lost); otherwise a new key is made.
+  Future<void> setUpSync(
+    String server,
+    String setupCode, {
+    String? recoveryKey,
+  }) async {
+    final api = _api(server, null);
+    // A server that already holds a book was set up with a different key.
+    // Setting up again would make a second, unreadable book: join instead.
+    if (recoveryKey == null && await api.hasBook()) {
+      throw SyncError(
+        'This server already has a synced book. On this device choose “Join with a code” and scan the code from a device that’s already syncing. Lost them all? Tick “I lost all my devices” and enter your recovery key.',
+      );
+    }
+    final token = await api.setup(setupCode.trim(), deviceName);
+    final s = syncState!;
+    s
+      ..serverUrl = api.base
+      ..deviceToken = token
+      ..bookKey = recoveryKey == null
+          ? BookCipher.newKey()
+          : bookKeyFromRecovery(recoveryKey);
+    if (recoveryKey != null) {
+      // Start clean and take everything from the server.
+      _synced = SyncedBook(_emptyBook(), _resetSync(s));
+    }
+    await _save();
+    notifyListeners();
+    await syncNow();
+  }
+
+  /// A code (and QR) for adding another device. Valid 15 minutes, once.
+  Future<String> makeJoinCode() async {
+    final invite = await _client().invite();
+    return JoinCode(
+      server: syncState!.serverUrl!,
+      invite: invite,
+      bookKey: syncState!.bookKey!,
+    ).toString();
+  }
+
+  /// Joins this device to your synced book. Whatever was on this device
+  /// is replaced by the synced book.
+  Future<void> joinWithCode(String text) async {
+    final code = JoinCode.parse(text);
+    final api = _api(code.server, null);
+    final token = await api.join(code.invite, deviceName);
+    final s = _resetSync(syncState ?? SyncState.fresh())
+      ..serverUrl = api.base
+      ..deviceToken = token
+      ..bookKey = code.bookKey;
+    _synced = SyncedBook(_emptyBook(), s);
+    page = Section.home;
+    await _save();
+    notifyListeners();
+    await syncNow();
+  }
+
+  Future<(List<Map<String, Object?>>, String)> devices() => _client().devices();
+
+  Future<void> removeDevice(String id) => _client().removeDevice(id);
+
+  /// Signs this device out of sync. The book stays on this device.
+  Future<void> leaveSync() async {
+    final s = syncState!;
+    s
+      ..serverUrl = null
+      ..deviceToken = null
+      ..bookKey = null
+      ..lastSeq = 0;
+    syncError = null;
+    await _save();
+    notifyListeners();
+  }
+
+  String? get recoveryKey =>
+      syncState?.bookKey == null ? null : recoveryKeyText(syncState!.bookKey!);
+
+  NectarBook _emptyBook() =>
+      NectarBook(startDate: DateTime.utc(today.year, today.month));
+
+  SyncState _resetSync(SyncState s) => SyncState(deviceId: s.deviceId);
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    _every?.cancel();
+    super.dispose();
+  }
+}
+
+/// A readable name for this device, shown in the device list.
+String thisDeviceName() {
+  if (Platform.isMacOS) {
+    return 'Mac (${Platform.localHostname.split('.').first})';
+  }
+  if (Platform.isAndroid) return 'Android phone';
+  if (Platform.isIOS) return 'iPhone';
+  return 'Device';
 }

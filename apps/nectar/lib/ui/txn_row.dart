@@ -39,6 +39,8 @@ class TxnRow extends StatelessWidget {
         : (t.type == TxnType.transfer ? '' : '−');
     final amountColor = t.type.isInflow ? NColors.accent : NColors.ink;
 
+    final narrow = MediaQuery.sizeOf(context).width < 720;
+    final dateText = showDate && narrow ? '${shortDate(t.date)} · ' : '';
     return Material(
       color: selected ? NColors.accentTint : Colors.transparent,
       child: InkWell(
@@ -47,7 +49,7 @@ class TxnRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              if (showDate)
+              if (showDate && !narrow)
                 SizedBox(
                   width: 58,
                   child: Text(
@@ -67,7 +69,7 @@ class TxnRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      detail,
+                      '$dateText$detail',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -79,23 +81,30 @@ class TxnRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              if (t.type != TxnType.expense)
+              if (t.type != TxnType.expense && !narrow)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: Chip2.quiet(t.type.label),
                 ),
-              if (t.type != TxnType.transfer)
+              if (t.type != TxnType.transfer &&
+                  !(narrow &&
+                      (t.claim == Claim.toClaim ||
+                          t.entity == null ||
+                          normalizeName(t.entity!) == 'personal')))
                 Padding(
                   padding: const EdgeInsets.only(right: 12),
                   child: Chip2.entity(t.entity),
                 ),
+              // On a phone one chip says both: "CAX · claim".
               if (t.claim == Claim.toClaim)
-                const Padding(
-                  padding: EdgeInsets.only(right: 12),
-                  child: Chip2.warn('To claim'),
+                Padding(
+                  padding: EdgeInsets.only(right: narrow ? 8 : 12),
+                  child: Chip2.warn(
+                    narrow ? '${t.entity ?? ''} · claim' : 'To claim',
+                  ),
                 ),
               SizedBox(
-                width: 110,
+                width: narrow ? 92 : 110,
                 child: Text(
                   '$sign${moneyExact(t.amount)}',
                   textAlign: TextAlign.right,

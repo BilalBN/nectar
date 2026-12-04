@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:id="@+id/numbers"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Money held"
+            android:textColor="#5B616E"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/held"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Open Nectar"
+            android:textColor="#15171C"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/spent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#0B7A63"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/type"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginEnd="8dp"
+        android:background="@drawable/widget_button_light"
+        android:contentDescription="Type an entry"
+        android:padding="12dp"
+        android:src="@drawable/ic_widget_add" />
+
+    <ImageView
+        android:id="@+id/voice"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:background="@drawable/widget_button"
+        android:contentDescription="Add by voice"
+        android:padding="15dp"
+        android:src="@drawable/ic_widget_mic" />
+</LinearLayout>

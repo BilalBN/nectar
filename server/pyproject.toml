@@ -1,0 +1,9 @@
+[project]
+name = "nectar-server"
+version = "0.2.0"
+description = "Nectar sync server: stores only encrypted changes"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -109,8 +109,10 @@ class _LedgerPageState extends State<LedgerPage> {
         .where((t) => t.id == state.selectedTxnId)
         .firstOrNull;
 
+    final narrow = isNarrow(context);
+    final pad = narrow ? 16.0 : 24.0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+      padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -121,20 +123,21 @@ class _LedgerPageState extends State<LedgerPage> {
             subtitle:
                 '${rows.length} entries · out ${money(out)} · in ${money(inn)}',
             actions: [
-              FilledButton.icon(
-                key: const Key('newEntry'),
-                onPressed: () => EntryEditor.show(
-                  context,
-                  state: state,
-                  draft: Draft(text: '', date: state.today),
-                  onSave: state.saveDraft,
+              if (!narrow)
+                FilledButton.icon(
+                  key: const Key('newEntry'),
+                  onPressed: () => EntryEditor.show(
+                    context,
+                    state: state,
+                    draft: Draft(text: '', date: state.today),
+                    onSave: state.saveDraft,
+                  ),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('New entry'),
                 ),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('New entry'),
-              ),
             ],
           ),
-          _filters(b),
+          _filters(b, narrow),
           const SizedBox(height: 12),
           Expanded(
             child: Row(
@@ -156,12 +159,15 @@ class _LedgerPageState extends State<LedgerPage> {
                               txn: rows[i],
                               book: b,
                               selected: rows[i].id == state.selectedTxnId,
-                              onTap: () => state.select(rows[i].id),
+                              // On a phone, tap opens the entry to edit.
+                              onTap: narrow
+                                  ? () => _edit(rows[i])
+                                  : () => state.select(rows[i].id),
                             ),
                           ),
                   ),
                 ),
-                if (selected != null) ...[
+                if (selected != null && !narrow) ...[
                   const SizedBox(width: 16),
                   SizedBox(
                     width: 320,
@@ -171,20 +177,29 @@ class _LedgerPageState extends State<LedgerPage> {
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: narrow ? 8 : 24),
         ],
       ),
     );
   }
 
-  Widget _filters(NectarBook b) {
+  Future<void> _edit(Txn t) => EntryEditor.show(
+    context,
+    state: state,
+    draft: state.draftFromTxn(t),
+    title: 'Edit entry',
+    onSave: (d) => state.saveDraft(d, editingId: t.id),
+    onDelete: () => state.deleteTxn(t.id),
+  );
+
+  Widget _filters(NectarBook b, bool narrow) {
     Widget drop<T>(
       String hint,
       T? value,
       Map<T, String> options,
       ValueChanged<T?> onChanged,
     ) => SizedBox(
-      width: 170,
+      width: narrow ? (MediaQuery.sizeOf(context).width - 40) / 2 : 180,
       child: DropdownButtonFormField<T?>(
         initialValue: value,
         isExpanded: true,
@@ -210,7 +225,7 @@ class _LedgerPageState extends State<LedgerPage> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         SizedBox(
-          width: 220,
+          width: narrow ? (MediaQuery.sizeOf(context).width - 40) / 2 : 220,
           child: TextField(
             key: const Key('search'),
             controller: search,
@@ -224,20 +239,24 @@ class _LedgerPageState extends State<LedgerPage> {
         drop<(int, int)>('Month', month, {
           for (final m in _months(b)) m: monthTitle(m.$1, m.$2),
         }, (v) => month = v),
-        drop<String>('Company', entity, {
-          for (final e in b.entities) e: e,
-        }, (v) => entity = v),
-        drop<String>('Account', accountId, {
-          for (final a in b.accounts) a.id: a.name,
-        }, (v) => accountId = v),
-        drop<TxnType>('Type', type, {
-          for (final t in TxnType.values) t: t.label,
-        }, (v) => type = v),
-        FilterChip(
-          label: const Text('To claim'),
-          selected: claimOnly,
-          onSelected: (v) => setState(() => claimOnly = v),
-        ),
+        if (!narrow)
+          drop<String>('Company', entity, {
+            for (final e in b.entities) e: e,
+          }, (v) => entity = v),
+        if (!narrow)
+          drop<String>('Account', accountId, {
+            for (final a in b.accounts) a.id: a.name,
+          }, (v) => accountId = v),
+        if (!narrow)
+          drop<TxnType>('Type', type, {
+            for (final t in TxnType.values) t: t.label,
+          }, (v) => type = v),
+        if (!narrow)
+          FilterChip(
+            label: const Text('To claim'),
+            selected: claimOnly,
+            onSelected: (v) => setState(() => claimOnly = v),
+          ),
       ],
     );
   }

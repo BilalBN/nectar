@@ -16,8 +16,9 @@ class ReviewPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = state.book!.review;
+    final narrow = isNarrow(context);
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
       children: [
         const PageHeader(
           'Needs review',
@@ -28,11 +29,15 @@ class ReviewPage extends StatelessWidget {
           const Panel(child: EmptyNote('All clear — nothing waiting.')),
         for (final item in items) ...[
           Panel(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Flex(
+              direction: narrow ? Axis.vertical : Axis.horizontal,
+              crossAxisAlignment: narrow
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
+                _grow(
+                  narrow,
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
@@ -82,11 +87,13 @@ class ReviewPage extends StatelessWidget {
                                 color: NColors.warn,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                i.message,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: NColors.warn,
+                              Expanded(
+                                child: Text(
+                                  i.message,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: NColors.warn,
+                                  ),
                                 ),
                               ),
                             ],
@@ -95,45 +102,14 @@ class ReviewPage extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                TextButton(
-                  onPressed: () async {
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (_) => AlertDialog(
-                        title: const Text('Discard this row?'),
-                        content: const Text(
-                          'It won’t be imported. The sheet itself isn’t changed.',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            child: const Text('Keep'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: const Text('Discard'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (ok == true) await state.dismissReview(item.id);
-                  },
-                  child: const Text('Discard'),
-                ),
-                const SizedBox(width: 6),
-                FilledButton(
-                  key: Key('fix-${item.id}'),
-                  onPressed: () => EntryEditor.show(
-                    context,
-                    state: state,
-                    draft: state.draftFromReview(item),
-                    title: 'Fix ${item.raw.ref ?? 'entry'}',
-                    saveLabel: 'Import entry',
-                    onSave: (d) => state.fixReview(item.id, d),
-                  ),
-                  child: const Text('Fix'),
-                ),
+                const SizedBox(width: 12, height: 8),
+                if (narrow)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: _buttons(context, item),
+                  )
+                else
+                  ..._buttons(context, item),
               ],
             ),
           ),
@@ -142,4 +118,48 @@ class ReviewPage extends StatelessWidget {
       ],
     );
   }
+
+  Widget _grow(bool narrow, Widget child) =>
+      narrow ? child : Expanded(child: child);
+
+  List<Widget> _buttons(BuildContext context, ReviewItem item) => [
+    TextButton(
+      onPressed: () async {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Discard this row?'),
+            content: const Text(
+              'It won’t be imported. The sheet itself isn’t changed.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Keep'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Discard'),
+              ),
+            ],
+          ),
+        );
+        if (ok == true) await state.dismissReview(item.id);
+      },
+      child: const Text('Discard'),
+    ),
+    const SizedBox(width: 6),
+    FilledButton(
+      key: Key('fix-${item.id}'),
+      onPressed: () => EntryEditor.show(
+        context,
+        state: state,
+        draft: state.draftFromReview(item),
+        title: 'Fix ${item.raw.ref ?? 'entry'}',
+        saveLabel: 'Import entry',
+        onSave: (d) => state.fixReview(item.id, d),
+      ),
+      child: const Text('Fix'),
+    ),
+  ];
 }

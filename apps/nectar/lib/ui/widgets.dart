@@ -2,6 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
 
+/// Below this width the phone layout is used.
+const phoneWidth = 720.0;
+bool isNarrow(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < phoneWidth;
+
 /// White rounded panel used for every group on a page.
 class Panel extends StatelessWidget {
   const Panel({

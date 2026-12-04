@@ -1,12 +1,13 @@
 name: nectar_core
 description: Nectar's shared core — data model, balances, sheet import, entry checks and quick-entry reader.
-version: 0.2.0
+version: 0.3.0
 publish_to: none
 
 environment:
   sdk: ^3.14.0
 
 dependencies:
+  cryptography: ^2.9.0
   excel: ^4.0.6
 
 dev_dependencies:

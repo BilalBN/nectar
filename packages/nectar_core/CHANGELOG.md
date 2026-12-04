@@ -1,3 +1,9 @@
+## 0.3.0 — M2 sync
+
+- Sync engine: every change is an op with a hybrid clock; the later change wins per entry; deletes stay deleted.
+- AES-256-GCM encryption on the device; join codes and recovery keys.
+- Outbox survives restarts; pushes in batches, pulls in pages.
+
 ## 0.2.0 — M1 support
 
 - `NectarBook`: everything the app keeps, with changes, statements, bank balances and Needs review.

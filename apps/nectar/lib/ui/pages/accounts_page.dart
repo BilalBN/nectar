@@ -18,7 +18,7 @@ class AccountsPage extends StatelessWidget {
     final cards = b.accounts.where((a) => a.isCard).toList();
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
       children: [
         PageHeader(
           'Accounts',
@@ -39,6 +39,7 @@ class AccountsPage extends StatelessWidget {
 
   Widget _group(BuildContext context, String title, List<Account> list) {
     final l = state.ledger;
+    final narrow = isNarrow(context);
     return Panel(
       padding: const EdgeInsets.fromLTRB(0, 14, 0, 4),
       child: Column(
@@ -95,12 +96,17 @@ class AccountsPage extends StatelessWidget {
                             color: NColors.muted,
                           ),
                         ),
+                        if (narrow && state.book!.actuals[a.id] != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: _actual(a),
+                          ),
                       ],
                     ),
                   ),
-                  _actual(a),
+                  if (!narrow) _actual(a),
                   SizedBox(
-                    width: 130,
+                    width: narrow ? 112 : 130,
                     child: Text(
                       a.isCard
                           ? '${money(l.cardOwed(a.id))} owed'

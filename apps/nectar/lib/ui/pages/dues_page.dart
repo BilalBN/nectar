@@ -25,7 +25,7 @@ class _DuesPageState extends State<DuesPage> {
     final shown = dues.where((d) => showSettled || d.net.abs() >= 100).toList();
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
       children: [
         PageHeader(
           'Dues',

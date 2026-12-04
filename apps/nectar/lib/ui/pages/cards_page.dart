@@ -21,7 +21,7 @@ class CardsPage extends StatelessWidget {
     };
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
       children: [
         PageHeader(
           'Cards',
@@ -190,115 +190,117 @@ class _CardPanel extends StatelessWidget {
         : l.checkStatement(card.id, stmt.date, stmt.total);
     final limit = card.cardLimit;
 
+    final left = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          card.name,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          [
+            if (card.statementDay != null)
+              'Statement on the ${ordinal(card.statementDay!)}',
+            if (card.dueDay != null) 'due on the ${ordinal(card.dueDay!)}',
+          ].join(' · '),
+          style: const TextStyle(fontSize: 12, color: NColors.muted),
+        ),
+        if (limit != null && limit > 0) ...[
+          const SizedBox(height: 10),
+          LimitBar(fraction: owed / limit),
+          const SizedBox(height: 4),
+          Text(
+            '${(100 * owed / limit).toStringAsFixed(0)}% of ${money(limit)} limit used',
+            style: const TextStyle(fontSize: 12, color: NColors.muted),
+          ),
+        ],
+      ],
+    );
+    final middle = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (due != null) ...[
+          Text(
+            // Without this cycle's statement the amount is worked
+            // out from your entries.
+            (stmt != null &&
+                    stmt.date.isAfter(
+                      state.today.subtract(const Duration(days: 31)),
+                    ))
+                ? 'Next bill ${money(due!.amount)}'
+                : 'Next bill about ${money(due!.amount)}',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            '${dayDate(due!.date)} · ${relativeDays(due!.date, state.today)}',
+            style: TextStyle(
+              fontSize: 12,
+              color: due!.date.difference(state.today).inDays <= 4
+                  ? NColors.warn
+                  : NColors.muted,
+            ),
+          ),
+        ] else
+          const Text(
+            'No bill due soon',
+            style: TextStyle(fontSize: 13, color: NColors.muted),
+          ),
+        const SizedBox(height: 10),
+        if (check != null) ...[
+          Text(
+            'Statement ${shortDate(stmt!.date)}: ${moneyExact(stmt.total)}',
+            style: const TextStyle(fontSize: 12, color: NColors.muted),
+          ),
+          const SizedBox(height: 4),
+          _CheckLine(check: check),
+        ] else
+          TextButton(
+            onPressed: onAddStatement,
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            child: const Text('Add this month’s statement'),
+          ),
+      ],
+    );
+    final right = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        const Text(
+          'Owed now',
+          style: TextStyle(fontSize: 12, color: NColors.muted),
+        ),
+        Text(
+          moneyExact(owed),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+    if (isNarrow(context)) {
+      return Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: left),
+                right,
+              ],
+            ),
+            const SizedBox(height: 12),
+            middle,
+          ],
+        ),
+      );
+    }
     return Panel(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  card.name,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    if (card.statementDay != null)
-                      'Statement on the ${ordinal(card.statementDay!)}',
-                    if (card.dueDay != null)
-                      'due on the ${ordinal(card.dueDay!)}',
-                  ].join(' · '),
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
-                ),
-                if (limit != null && limit > 0) ...[
-                  const SizedBox(height: 10),
-                  LimitBar(fraction: owed / limit),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${(100 * owed / limit).toStringAsFixed(0)}% of ${money(limit)} limit used',
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          Expanded(flex: 3, child: left),
           const SizedBox(width: 16),
-          Expanded(
-            flex: 3,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (due != null) ...[
-                  Text(
-                    // Without this cycle's statement the amount is worked
-                    // out from your entries.
-                    (stmt != null &&
-                            stmt.date.isAfter(
-                              state.today.subtract(const Duration(days: 31)),
-                            ))
-                        ? 'Next bill ${money(due!.amount)}'
-                        : 'Next bill about ${money(due!.amount)}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    '${dayDate(due!.date)} · ${relativeDays(due!.date, state.today)}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: due!.date.difference(state.today).inDays <= 4
-                          ? NColors.warn
-                          : NColors.muted,
-                    ),
-                  ),
-                ] else
-                  const Text(
-                    'No bill due soon',
-                    style: TextStyle(fontSize: 13, color: NColors.muted),
-                  ),
-                const SizedBox(height: 10),
-                if (check != null) ...[
-                  Text(
-                    'Statement ${shortDate(stmt!.date)}: ${moneyExact(stmt.total)}',
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
-                  ),
-                  const SizedBox(height: 4),
-                  _CheckLine(check: check),
-                ] else
-                  TextButton(
-                    onPressed: onAddStatement,
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                    child: const Text('Add this month’s statement'),
-                  ),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: 140,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                const Text(
-                  'Owed now',
-                  style: TextStyle(fontSize: 12, color: NColors.muted),
-                ),
-                Text(
-                  moneyExact(owed),
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          Expanded(flex: 3, child: middle),
+          SizedBox(width: 140, child: right),
         ],
       ),
     );

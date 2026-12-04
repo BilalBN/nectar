@@ -149,12 +149,14 @@ NectarBook sampleBook() {
 Future<(AppState, MemoryStore)> startApp(
   WidgetTester tester, {
   NectarBook? book,
+  Size size = const Size(1280, 820),
+  ApiFactory? api,
 }) async {
-  tester.view.physicalSize = const Size(1280, 820);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final store = MemoryStore(book);
-  final state = AppState(store, clock: testToday);
+  final state = AppState(store, clock: testToday, autoSync: false, api: api);
   await state.load();
   await tester.pumpWidget(NectarApp(state: state));
   await tester.pumpAndSettle();

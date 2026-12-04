@@ -4,18 +4,30 @@ import 'dart:io';
 import 'package:nectar_core/nectar_core.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// What a device keeps: the book and its sync bookkeeping.
+class Saved {
+  Saved(this.book, this.sync);
+  final NectarBook book;
+  final SyncState? sync;
+}
+
 /// Where the book is kept. The app only talks to this interface, so tests
-/// can use memory and M3 can add encrypted sync behind it.
+/// can use memory.
 abstract class BookStore {
-  Future<NectarBook?> load();
-  Future<void> save(NectarBook book);
+  Future<Saved?> load();
+  Future<void> save(NectarBook book, SyncState sync);
 
   /// Shown in Settings so you know where your data lives.
   String get location;
+
+  /// This device's own settings (voice language, app lock); not synced.
+  Future<Map<String, Object?>> loadPrefs();
+  Future<void> savePrefs(Map<String, Object?> prefs);
 }
 
-/// Keeps the book as one JSON file in the app's private folder, with a
-/// rolling daily copy so a bad save can always be undone.
+/// Keeps the book as JSON in the app's private folder, with a rolling daily
+/// copy so a bad save can always be undone. Sync bookkeeping (including
+/// the device's sign-in and encryption key) sits beside it in sync.json.
 class FileStore implements BookStore {
   FileStore._(this.dir);
 
@@ -29,27 +41,56 @@ class FileStore implements BookStore {
   final Directory dir;
   static const keepDailyCopies = 30;
 
-  File get _file => File('${dir.path}/book.json');
+  File get _book => File('${dir.path}/book.json');
+  File get _sync => File('${dir.path}/sync.json');
+  File get _prefs => File('${dir.path}/prefs.json');
 
   @override
-  String get location => _file.path;
-
-  @override
-  Future<NectarBook?> load() async {
-    if (!await _file.exists()) return null;
-    final text = await _file.readAsString();
-    return bookFromJson(jsonDecode(text) as Map<String, Object?>);
+  Future<Map<String, Object?>> loadPrefs() async {
+    if (!await _prefs.exists()) return {};
+    try {
+      return jsonDecode(await _prefs.readAsString()) as Map<String, Object?>;
+    } catch (_) {
+      return {};
+    }
   }
 
   @override
-  Future<void> save(NectarBook book) async {
+  Future<void> savePrefs(Map<String, Object?> prefs) =>
+      _write(_prefs, jsonEncode(prefs));
+
+  @override
+  String get location => _book.path;
+
+  @override
+  Future<Saved?> load() async {
+    if (!await _book.exists()) return null;
+    final book = bookFromJson(
+      jsonDecode(await _book.readAsString()) as Map<String, Object?>,
+    );
+    SyncState? sync;
+    if (await _sync.exists()) {
+      sync = SyncState.fromJson(
+        jsonDecode(await _sync.readAsString()) as Map<String, Object?>,
+      );
+    }
+    return Saved(book, sync);
+  }
+
+  @override
+  Future<void> save(NectarBook book, SyncState sync) async {
     final text = const JsonEncoder.withIndent(' ').convert(bookToJson(book));
-    // Write to a temporary file, then swap it in, so a crash mid-write
-    // never leaves a half-written book.
-    final tmp = File('${_file.path}.tmp');
-    await tmp.writeAsString(text, flush: true);
-    await tmp.rename(_file.path);
+    await _write(_book, text);
+    await _write(_sync, jsonEncode(sync.toJson()));
     await _dailyCopy(text);
+  }
+
+  /// Write to a temporary file, then swap it in, so a crash mid-write
+  /// never leaves a half-written file.
+  Future<void> _write(File f, String text) async {
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(text, flush: true);
+    await tmp.rename(f.path);
   }
 
   Future<void> _dailyCopy(String text) async {
@@ -75,22 +116,34 @@ class FileStore implements BookStore {
 
 /// Keeps everything in memory. Used by tests.
 class MemoryStore implements BookStore {
-  MemoryStore([this.book]);
+  MemoryStore([this.book, this.sync]);
   NectarBook? book;
+  SyncState? sync;
   int saves = 0;
 
   @override
-  Future<NectarBook?> load() async => book;
+  Future<Saved?> load() async => book == null ? null : Saved(book!, sync);
 
   @override
-  Future<void> save(NectarBook b) async {
-    // Store a copy through JSON so tests catch anything that doesn't save.
+  Future<void> save(NectarBook b, SyncState s) async {
+    // Store copies through JSON so tests catch anything that doesn't save.
     book = bookFromJson(
       jsonDecode(jsonEncode(bookToJson(b))) as Map<String, Object?>,
+    );
+    sync = SyncState.fromJson(
+      jsonDecode(jsonEncode(s.toJson())) as Map<String, Object?>,
     );
     saves++;
   }
 
   @override
   String get location => 'memory';
+
+  Map<String, Object?> prefs = {};
+
+  @override
+  Future<Map<String, Object?>> loadPrefs() async => {...prefs};
+
+  @override
+  Future<void> savePrefs(Map<String, Object?> p) async => prefs = {...p};
 }

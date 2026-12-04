@@ -40,24 +40,34 @@ class EntryEditor extends StatefulWidget {
     String? heard,
     Future<void> Function()? onDelete,
     String saveLabel = 'Save entry',
-  }) => showDialog<bool>(
-    context: context,
-    builder: (_) => Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 760),
-        child: EntryEditor(
-          state: state,
-          draft: draft,
-          onSave: onSave,
-          title: title,
-          heard: heard,
-          onDelete: onDelete,
-          saveLabel: saveLabel,
-        ),
-      ),
-    ),
-  );
+  }) {
+    final editor = EntryEditor(
+      state: state,
+      draft: draft,
+      onSave: onSave,
+      title: title,
+      heard: heard,
+      onDelete: onDelete,
+      saveLabel: saveLabel,
+    );
+    // Full screen on a phone, a centred card on the Mac.
+    final phone = MediaQuery.sizeOf(context).width < 720;
+    return showDialog<bool>(
+      context: context,
+      builder: (_) => phone
+          ? Dialog.fullscreen(child: SafeArea(child: editor))
+          : Dialog(
+              insetPadding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 560,
+                  maxHeight: 760,
+                ),
+                child: editor,
+              ),
+            ),
+    );
+  }
 
   @override
   State<EntryEditor> createState() => _EntryEditorState();
@@ -118,8 +128,9 @@ class _EntryEditorState extends State<EntryEditor> {
         d.entity != null &&
         normalizeName(d.entity!) != 'personal';
 
+    final phone = MediaQuery.sizeOf(context).width < 720;
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
@@ -144,6 +155,7 @@ class _EntryEditorState extends State<EntryEditor> {
           ),
         ),
         Flexible(
+          fit: phone ? FlexFit.tight : FlexFit.loose,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Column(
@@ -316,7 +328,19 @@ class _EntryEditorState extends State<EntryEditor> {
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
           child: Row(
             children: [
-              if (widget.onDelete != null)
+              if (widget.onDelete != null && phone)
+                IconButton(
+                  tooltip: 'Delete',
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final nav = Navigator.of(context);
+                          await widget.onDelete!();
+                          nav.pop(true);
+                        },
+                  icon: const Icon(Icons.delete_outline, color: NColors.danger),
+                ),
+              if (widget.onDelete != null && !phone)
                 TextButton.icon(
                   onPressed: saving
                       ? null
@@ -335,16 +359,26 @@ class _EntryEditorState extends State<EntryEditor> {
                     style: TextStyle(color: NColors.danger),
                   ),
                 ),
-              const Spacer(),
-              OutlinedButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Cancel'),
-              ),
-              const SizedBox(width: 10),
-              FilledButton(
-                key: const Key('save'),
-                onPressed: saving ? null : save,
-                child: Text(widget.saveLabel),
+              if (!phone) ...[
+                const Spacer(),
+                OutlinedButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 10),
+              ] else
+                const SizedBox(width: 8),
+              // On a phone the save button fills the width, thumb-sized.
+              Expanded(
+                flex: phone ? 1 : 0,
+                child: FilledButton(
+                  key: const Key('save'),
+                  style: phone
+                      ? FilledButton.styleFrom(minimumSize: const Size(0, 52))
+                      : null,
+                  onPressed: saving ? null : save,
+                  child: Text(widget.saveLabel),
+                ),
               ),
             ],
           ),

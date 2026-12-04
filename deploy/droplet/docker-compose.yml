@@ -1,0 +1,24 @@
+# Nectar sync server on the Comb droplet. Comb's Caddy (already running)
+# serves https://<your domain> and forwards to this container over the
+# shared Docker network named in .env (setup.sh fills it in).
+services:
+  nectar:
+    build: ../../server
+    container_name: nectar-sync
+    restart: unless-stopped
+    environment:
+      NECTAR_DATA: /data
+    volumes:
+      # Data lives outside the code folder, so updates never touch it.
+      - /var/lib/nectar:/data
+    networks:
+      edge:
+        aliases: [nectar-sync]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+
+networks:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?run setup.sh first}

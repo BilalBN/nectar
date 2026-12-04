@@ -9,8 +9,10 @@ Part of the same family as Hive and Comb.
 | Folder | What |
 | --- | --- |
 | `packages/nectar_core` | Shared Dart core: model, balances, import, checks, quick entry |
-| `apps/nectar` | Mac app (Android in M2) |
-| `server/` | Encrypted sync on the Comb droplet (later milestone) |
+| `apps/nectar` | Mac and Android app |
+| `server/` | Sync server: stores only encrypted changes |
+| `deploy/droplet` | Scripts to run the server next to Comb on the droplet |
+| `tools/` | `test-server.sh` to try sync on the Mac |
 
 ## Milestones
 
@@ -18,8 +20,8 @@ Part of the same family as Hive and Comb.
 | --- | --- | --- |
 | M0 | Core engine: model, balances matching the sheet, sheet import, quick entry | Done |
 | M1 | Mac app: home, ledger, quick add, accounts, cards, dues, Needs review, backups | Done |
-| M2 | Android app + widget, voice entry | Next |
-| M3 | Encrypted sync via the droplet; two-way Google Sheets sync | |
+| M2 | Android app, voice entry, widget, app lock; encrypted Mac–phone sync via the droplet | Done |
+| M3 | Two-way Google Sheets sync | Next |
 | M4 | Nightly export to Obsidian and Google Drive; restore test | |
 
 Phase 2 (business documents, receipts) and Phase 3 (statements) follow; see the spec.
@@ -27,3 +29,7 @@ Phase 2 (business documents, receipts) and Phase 3 (statements) follow; see the 
 ## Your data stays out of this repo
 
 `.gitignore` blocks spreadsheets and exports. Tests use made-up data only.
+
+## How sync works
+
+Each device keeps the whole book. Every change is recorded with a timestamp, encrypted on the device (AES-256-GCM, key never leaves your devices), and sent to the server, which only stores the sealed text. Other devices fetch and apply it; if the same entry changed in two places, the later change wins. The server is a relay and a backup of sealed changes, not the source of truth: if it is down, every device keeps working offline.

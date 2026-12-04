@@ -10,6 +10,7 @@ import 'pages/ledger_page.dart';
 import 'pages/review_page.dart';
 import 'pages/settings_page.dart';
 import 'quick_add.dart';
+import 'sync_panel.dart';
 import 'theme.dart';
 
 /// Sidebar, quick-add bar and the current page.
@@ -215,27 +216,37 @@ class _Sidebar extends StatelessWidget {
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: state.saveError == null
-                        ? NColors.accent
-                        : NColors.danger,
-                    shape: BoxShape.circle,
+            child: state.isSyncSetUp
+                ? InkWell(
+                    onTap: state.syncNow,
+                    child: SyncStatusLine(state: state, compact: true),
+                  )
+                : Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: state.saveError == null
+                              ? NColors.muted
+                              : NColors.danger,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          state.saveError == null
+                              ? 'Saved here · sync off'
+                              : 'Not saved',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: NColors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    state.saveError == null ? 'Saved on this Mac' : 'Not saved',
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
-                  ),
-                ),
-              ],
-            ),
           ),
         ],
       ),

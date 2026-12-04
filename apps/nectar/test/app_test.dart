@@ -16,6 +16,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.book, isNotNull);
     expect(store.saves, 1);
+    // Everything is recorded for sync from the start.
+    expect(store.sync!.outbox, isNotEmpty);
     expect(find.text('November 2026'), findsOneWidget);
   });
 
@@ -60,6 +62,7 @@ void main() {
 
   testWidgets('an incomplete entry is not saved and says why', (tester) async {
     final (_, store) = await startApp(tester, book: sampleBook());
+    final savesBefore = store.saves;
     await tester.enterText(
       find.byKey(const Key('quickAdd')),
       'lent to someone',
@@ -70,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add an amount'), findsOneWidget);
     expect(find.text('Lent needs a person or party'), findsOneWidget);
-    expect(store.saves, 0);
+    expect(store.saves, savesBefore);
   });
 
   testWidgets('ledger: open an entry, change the amount, save', (tester) async {

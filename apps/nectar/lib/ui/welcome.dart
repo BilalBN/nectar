@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/app_state.dart';
 import 'files.dart';
+import 'sync_panel.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -70,7 +71,14 @@ class _WelcomeState extends State<Welcome> {
                 label: const Text('Import Personal Finance (.xlsx)'),
               ),
               const SizedBox(height: 10),
-              OutlinedButton(
+              OutlinedButton.icon(
+                key: const Key('joinFromMac'),
+                onPressed: busy ? null : () => showJoin(context, widget.state),
+                icon: const Icon(Icons.qr_code_scanner, size: 18),
+                label: const Text('Join from my Mac'),
+              ),
+              const SizedBox(height: 10),
+              TextButton(
                 onPressed: busy ? null : widget.state.startEmpty,
                 child: const Text('Start empty'),
               ),
@@ -80,7 +88,7 @@ class _WelcomeState extends State<Welcome> {
               ],
               const SizedBox(height: 20),
               const Text(
-                'Everything stays on this Mac. Nothing is uploaded.',
+                'Already using Nectar on your Mac? Choose Join from my Mac. Everything is encrypted on your devices before it syncs.',
                 style: TextStyle(fontSize: 12, color: NColors.muted),
               ),
             ],

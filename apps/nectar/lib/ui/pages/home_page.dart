@@ -31,7 +31,7 @@ class HomePage extends StatelessWidget {
     final limit = month.limit;
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
       children: [
         PageHeader(
           monthTitle(today.year, today.month),
@@ -85,9 +85,12 @@ class HomePage extends StatelessWidget {
                     : LimitBar(fraction: month.personalSpend / limit),
               ),
               StatTile(
-                label: 'Others owe me · I owe',
-                value:
-                    '${moneyShort(l.othersOweMe)} · ${moneyShort(l.iOweOthers)}',
+                label: 'Others owe me',
+                value: moneyShort(l.othersOweMe),
+                footnote: Text(
+                  'I owe ${moneyShort(l.iOweOthers)}',
+                  style: const TextStyle(fontSize: 12, color: NColors.muted),
+                ),
                 onTap: () => state.go(Section.dues),
               ),
             ];

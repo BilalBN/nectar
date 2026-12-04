@@ -5,6 +5,8 @@ import 'package:nectar_core/nectar_core.dart';
 import '../../state/app_state.dart';
 import '../files.dart';
 import '../format.dart';
+import '../sync_panel.dart';
+import '../../platform/voice.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -48,9 +50,43 @@ class SettingsPage extends StatelessWidget {
     );
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
       children: [
         const PageHeader('Settings'),
+        SyncPanel(state: state),
+        const SizedBox(height: 16),
+        Panel(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionTitle('This device'),
+              row(
+                'Lock when Nectar starts',
+                'Asks for your fingerprint or phone PIN after a restart, not every time you open it.',
+                Switch(
+                  key: const Key('lockSwitch'),
+                  value: state.lockEnabled,
+                  onChanged: (v) => state.setPref('lock', v),
+                ),
+              ),
+              if (voiceSupported)
+                row(
+                  'Voice language',
+                  'Download it for offline use in Android settings (Google → Voice → Offline speech recognition) so your words stay on the phone.',
+                  DropdownButton<String>(
+                    value: state.voiceLocale,
+                    items: [
+                      for (final e in voiceLanguages.entries)
+                        DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    ],
+                    onChanged: (v) => state.setPref('voiceLocale', v),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
         Panel(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
           child: Column(
@@ -58,7 +94,7 @@ class SettingsPage extends StatelessWidget {
             children: [
               const SectionTitle('Your data'),
               row(
-                'Saved on this Mac',
+                'Saved on this device',
                 '${state.store.location}\nA dated copy is kept each day for 30 days.',
                 OutlinedButton(
                   onPressed: () {
@@ -129,7 +165,7 @@ class SettingsPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         const Text(
-          'Nectar M1 · Mac. Coming next: Android app and widget (M2), encrypted sync and two-way Google Sheets (M3), nightly exports (M4).',
+          'Nectar M2 · Mac and Android with encrypted sync. Coming next: two-way Google Sheets (M3), nightly exports (M4).',
           style: TextStyle(fontSize: 12, color: NColors.muted),
         ),
       ],
