@@ -56,6 +56,14 @@ jobs:
             curl -fL --retry 3 -o "$f" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin
           fi
           ls -lh "$f"
+      - name: Android NDK 29 (needed by the voice engine)
+        # NDK 29 is a release candidate, so its preview licence has to be
+        # accepted before Gradle can use it.
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "ndk;29.0.13113456" > /dev/null
+          ls "$ANDROID_HOME/ndk"
       - run: flutter pub get
       # Phones today are 64-bit ARM. One APK per chip keeps it small: the
       # voice, PDF and media libraries would otherwise ship for every chip.
