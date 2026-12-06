@@ -47,7 +47,7 @@ Open https://nectar.gridnovatech.in/v1/health: it should say `"status":"ok"`.
 
 ## 5. Mac
 
-1. In the pull request: **Checks → Mac app build → Summary → Artifacts → Nectar-macOS**. Unzip, drag **Nectar.app** to Applications, then once:
+1. In the pull request: **Checks → Mac app build → Summary → Artifacts → Nectar-macOS**. Open the download to get **Nectar.dmg**, double-click it, and drag **Nectar** onto **Applications**. Then once:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Nectar.app
    ```

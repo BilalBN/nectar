@@ -24,12 +24,32 @@ jobs:
       - run: flutter pub get
       - run: flutter test
       - run: flutter build macos --release
-      - name: Zip the app
+      - name: Check the app is complete
+        # A framework whose symlinks got flattened can't load
+        # ("Library not loaded: FlutterMacOS"), so check the structure.
         run: |
           cd build/macos/Build/Products/Release
-          ditto -c -k --sequesterRsrc --keepParent Nectar.app "$GITHUB_WORKSPACE/Nectar-macOS.zip"
+          ls -la Nectar.app/Contents/Frameworks/
+          for f in Nectar.app/Contents/Frameworks/*.framework; do
+            test -L "$f/Versions/Current" || { echo "::error::$f lost its symlinks"; ls -la "$f" "$f/Versions"; exit 1; }
+          done
+          codesign --verify --deep --strict --verbose=2 Nectar.app
+      - name: Start the app for 15 seconds
+        # Catches crashes at launch before you download it.
+        run: |
+          cd build/macos/Build/Products/Release
+          ./Nectar.app/Contents/MacOS/Nectar > launch.log 2>&1 &
+          PID=$!
+          sleep 15
+          if kill -0 $PID 2>/dev/null; then kill $PID; echo "Started fine"; else cat launch.log; echo "::error::Nectar quit at launch"; exit 1; fi
+      - name: Pack as a disk image
+        # A .dmg keeps the app exactly as built, however the download is unzipped.
+        run: |
+          mkdir -p dmg && cp -R build/macos/Build/Products/Release/Nectar.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Nectar -srcfolder dmg -ov -format UDZO "$GITHUB_WORKSPACE/Nectar.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: Nectar-macOS
-          path: Nectar-macOS.zip
+          path: Nectar.dmg
           retention-days: 30
