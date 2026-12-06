@@ -8,7 +8,7 @@ void main() {
       expect(formatInr(rupeesToPaise(2052537)), '₹20,52,537');
       expect(formatInr(rupeesToPaise(999)), '₹999');
       expect(formatInr(rupeesToPaise(1000)), '₹1,000');
-      expect(formatInr(rupeesToPaise(-48495.45)), '−₹48,495.45');
+      expect(formatInr(rupeesToPaise(-48495.45)), '-₹48,495.45');
     });
 
     test('can drop the symbol or force decimals', () {

@@ -6,6 +6,8 @@ import '../state/app_state.dart';
 import 'entry_editor.dart';
 import 'pages/accounts_page.dart';
 import 'pages/cards_page.dart';
+import 'pages/categories_page.dart';
+import 'pages/claims_page.dart';
 import 'pages/dues_page.dart';
 import 'pages/home_page.dart';
 import 'pages/ledger_page.dart';
@@ -26,12 +28,14 @@ class PhoneShell extends StatefulWidget {
 
 class _PhoneShellState extends State<PhoneShell> {
   final typed = TextEditingController();
+  final typedFocus = FocusNode();
 
   AppState get s => widget.state;
 
   @override
   void dispose() {
     typed.dispose();
+    typedFocus.dispose();
     super.dispose();
   }
 
@@ -69,6 +73,47 @@ class _PhoneShellState extends State<PhoneShell> {
     }
   }
 
+  /// The + button with nothing typed: speak, type or fill in a form.
+  Future<void> _addMenu() async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (voiceSupported)
+              ListTile(
+                leading: const Icon(Icons.mic_none),
+                title: const Text('Say it'),
+                subtitle: const Text('"450 petrol on Octane"'),
+                onTap: () => Navigator.of(ctx).pop('voice'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.keyboard_outlined),
+              title: const Text('Type it'),
+              onTap: () => Navigator.of(ctx).pop('type'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.edit_note),
+              title: const Text('Fill in the form'),
+              onTap: () => Navigator.of(ctx).pop('form'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (pick) {
+      case 'voice':
+        await _add(voice: true);
+      case 'type':
+        typedFocus.requestFocus();
+      case 'form':
+        await _add();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // A widget button asked for quick add.
@@ -92,10 +137,17 @@ class _PhoneShellState extends State<PhoneShell> {
         },
       ),
       Section.accounts => AccountsPage(state: s),
+      Section.claims => ClaimsPage(state: s),
+      Section.categories => CategoriesPage(state: s),
       Section.review => ReviewPage(state: s),
       Section.settings => SettingsPage(state: s),
     };
-    final showBar = s.page == Section.home || s.page == Section.ledger;
+    final showBar = const {
+      Section.home,
+      Section.ledger,
+      Section.cards,
+      Section.dues,
+    }.contains(s.page);
     final moreSub = _tab == 4 && !showingMore;
 
     return Scaffold(
@@ -132,10 +184,19 @@ class _PhoneShellState extends State<PhoneShell> {
                     child: TextField(
                       key: const Key('phoneQuickAdd'),
                       controller: typed,
+                      focusNode: typedFocus,
                       onSubmitted: (t) => _add(text: t),
                       textInputAction: TextInputAction.done,
                       decoration: InputDecoration(
-                        hintText: 'Type “450 petrol on Octane”…',
+                        hintText: 'Type "450 petrol on Octane"',
+                        suffixIcon: voiceSupported
+                            ? IconButton(
+                                key: const Key('mic'),
+                                tooltip: 'Say it',
+                                icon: const Icon(Icons.mic_none),
+                                onPressed: () => _add(voice: true),
+                              )
+                            : null,
                         filled: true,
                         fillColor: NColors.field,
                         border: OutlineInputBorder(
@@ -158,17 +219,16 @@ class _PhoneShellState extends State<PhoneShell> {
                     width: 52,
                     height: 52,
                     child: FloatingActionButton(
-                      key: const Key('mic'),
-                      heroTag: 'mic',
+                      key: const Key('addButton'),
+                      heroTag: 'add',
                       elevation: 0,
                       backgroundColor: NColors.accent,
                       shape: const CircleBorder(),
-                      tooltip: voiceSupported ? 'Add by voice' : 'New entry',
-                      onPressed: () => _add(voice: voiceSupported),
-                      child: Icon(
-                        voiceSupported ? Icons.mic : Icons.add,
-                        color: Colors.white,
-                      ),
+                      tooltip: 'Add an entry',
+                      onPressed: () => typed.text.trim().isNotEmpty
+                          ? _add(text: typed.text)
+                          : _addMenu(),
+                      child: const Icon(Icons.add, color: Colors.white),
                     ),
                   ),
                 ],
@@ -261,6 +321,12 @@ class _MoreMenu extends StatelessWidget {
                   Section.accounts,
                   Icons.account_balance_outlined,
                   'Accounts',
+                ),
+                item(Section.claims, Icons.receipt_long_outlined, 'Claims'),
+                item(
+                  Section.categories,
+                  Icons.donut_large_outlined,
+                  'Categories',
                 ),
                 item(
                   Section.review,

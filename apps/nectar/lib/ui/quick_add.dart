@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../state/app_state.dart';
+import '../platform/voice.dart';
 import 'entry_editor.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -24,6 +25,13 @@ class _QuickAddBarState extends State<QuickAddBar> {
   void dispose() {
     controller.dispose();
     super.dispose();
+  }
+
+  Future<void> speak() async {
+    final heard = await listenForEntry(context, widget.state);
+    if (heard == null || !mounted) return;
+    controller.text = heard;
+    await submit();
   }
 
   Future<void> submit() async {
@@ -62,10 +70,22 @@ class _QuickAddBarState extends State<QuickAddBar> {
         hintText: 'Quick add: "450 petrol on Octane"   ⌘K',
         hintStyle: const TextStyle(color: NColors.muted),
         prefixIcon: const Icon(Icons.add, color: NColors.accent, size: 20),
-        suffixIcon: IconButton(
-          tooltip: 'Read and confirm',
-          icon: const Icon(Icons.keyboard_return, size: 18),
-          onPressed: submit,
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (voiceSupported)
+              IconButton(
+                key: const Key('macMic'),
+                tooltip: 'Say it',
+                icon: const Icon(Icons.mic_none, size: 18),
+                onPressed: speak,
+              ),
+            IconButton(
+              tooltip: 'Read and confirm',
+              icon: const Icon(Icons.keyboard_return, size: 18),
+              onPressed: submit,
+            ),
+          ],
         ),
         contentPadding: const EdgeInsets.symmetric(vertical: 10),
       ),

@@ -30,7 +30,7 @@ String formatInr(Paise p, {bool symbol = true, bool alwaysDecimals = false}) {
   final decimals = (paise != 0 || alwaysDecimals)
       ? '.${paise.toString().padLeft(2, '0')}'
       : '';
-  return '${negative ? '−' : ''}${symbol ? '₹' : ''}$grouped$decimals';
+  return '${negative ? '-' : ''}${symbol ? '₹' : ''}$grouped$decimals';
 }
 
 final _amountToken = RegExp(

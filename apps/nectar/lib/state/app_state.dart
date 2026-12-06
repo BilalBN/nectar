@@ -7,7 +7,17 @@ import 'package:nectar_core/nectar_core.dart';
 import 'store.dart';
 import 'sync_api.dart';
 
-enum Section { home, ledger, accounts, cards, dues, review, settings }
+enum Section {
+  home,
+  ledger,
+  accounts,
+  cards,
+  dues,
+  claims,
+  categories,
+  review,
+  settings,
+}
 
 /// Makes the HTTP client for a server; tests swap in a fake.
 typedef ApiFactory = SyncApi Function(String server, String? token);
@@ -70,6 +80,7 @@ class AppState extends ChangeNotifier {
           _synced!.recordEverything();
           await store.save(book!, syncState!);
         }
+        if (_addDefaults()) await store.save(book!, syncState!);
       }
       loadError = null;
     } catch (e) {
@@ -141,7 +152,24 @@ class AppState extends ChangeNotifier {
   Future<void> _replace(NectarBook b) async {
     _synced = SyncedBook(b, syncState ?? SyncState.fresh());
     _synced!.recordEverything();
+    _addDefaults();
     await _changed();
+  }
+
+  /// Newer categories and "Gridnova under C4B", added once to every book.
+  bool _addDefaults() {
+    final b = book;
+    if (b == null) return false;
+    var changed = false;
+    for (final c in b.missingCategories) {
+      _synced!.putCategory(Category(c));
+      changed = true;
+    }
+    if (b.applyDefaultGroups()) {
+      _synced!.saveSettings();
+      changed = true;
+    }
+    return changed;
   }
 
   // ----------------------------------------------------------- entries
@@ -282,12 +310,209 @@ class AppState extends ChangeNotifier {
     await _changed();
   }
 
+  /// Adds a new account or card.
+  Future<Account> addAccount(Account a) async {
+    final added = Account(
+      id: newId(),
+      name: a.name,
+      kind: a.kind,
+      aliases: a.aliases,
+      ownership: a.ownership,
+      holder: a.holder,
+      last4: a.last4,
+      openingBalance: a.openingBalance,
+      cardLimit: a.cardLimit,
+      statementDay: a.statementDay,
+      dueDay: a.dueDay,
+    );
+    _synced!.putAccount(added);
+    await _changed();
+    return added;
+  }
+
+  // ------------------------------------------------------------- dues
+
+  Future<Party> saveParty(Party p, {bool isNew = false}) async {
+    final saved = isNew
+        ? Party(
+            id: newId(),
+            name: p.name,
+            kind: p.kind,
+            linkedAccountId: p.linkedAccountId,
+            openingTheyOwe: p.openingTheyOwe,
+            openingIOwe: p.openingIOwe,
+            notes: p.notes,
+          )
+        : p;
+    _synced!.putParty(saved);
+    await _changed();
+    return saved;
+  }
+
+  // -------------------------------------------------------- categories
+
+  Future<void> addCategory(String name) async {
+    final n = name.trim();
+    if (n.isEmpty ||
+        book!.categories.any(
+          (c) => normalizeName(c.name) == normalizeName(n),
+        )) {
+      return;
+    }
+    _synced!.putCategory(Category(n));
+    await _changed();
+  }
+
+  /// Renames a category and moves its entries with it.
+  Future<void> renameCategory(String from, String to) async {
+    final n = to.trim();
+    if (n.isEmpty || n == from) return;
+    final old = book!.categories.where((c) => c.name == from).firstOrNull;
+    if (!book!.categories.any((c) => c.name == n)) {
+      _synced!.putCategory(Category(n, monthlyLimit: old?.monthlyLimit));
+    }
+    for (final t in [...book!.txns.where((t) => t.category == from)]) {
+      _synced!.putTxn(t.copyWith(category: n));
+    }
+    _synced!.deleteCategory(from);
+    await _changed();
+  }
+
+  /// Moves entries to another category (after you approve).
+  Future<void> moveToCategory(Iterable<String> txnIds, String category) async {
+    final ids = txnIds.toSet();
+    for (final t in [...book!.txns.where((t) => ids.contains(t.id))]) {
+      _synced!.putTxn(t.copyWith(category: category));
+    }
+    await _changed();
+  }
+
+  // ----------------------------------------------------------- claims
+
+  Future<void> setClaimStage(Iterable<String> txnIds, Claim stage) async {
+    final ids = txnIds.toSet();
+    for (final t in [...book!.txns.where((t) => ids.contains(t.id))]) {
+      _synced!.putTxn(t.copyWith(claim: stage));
+    }
+    await _changed();
+  }
+
+  /// A company paid you back: records the money coming in (Got back from
+  /// the company in Dues) and marks the chosen claims as received.
+  Future<void> recordClaimPayment({
+    required String heading,
+    required String accountId,
+    required Paise amount,
+    required DateTime date,
+    Iterable<String> claimIds = const [],
+  }) async {
+    final b = book!;
+    var party = companyParty(b, heading);
+    if (party == null) {
+      party = Party(id: newId(), name: heading, kind: PartyKind.company);
+      _synced!.putParty(party);
+    }
+    _synced!.putTxn(
+      Txn(
+        id: newId(),
+        date: dateOnly(date),
+        type: TxnType.gotBack,
+        amount: amount,
+        accountId: accountId,
+        description: '$heading - claims paid back',
+        entity: heading,
+        partyId: party.id,
+      ),
+    );
+    final ids = claimIds.toSet();
+    for (final t in [...b.txns.where((t) => ids.contains(t.id))]) {
+      _synced!.putTxn(t.copyWith(claim: Claim.received));
+    }
+    await _changed();
+  }
+
+  // -------------------------------------------------------- companies
+
+  Future<void> addCompany(String name) async {
+    final n = name.trim();
+    if (n.isEmpty ||
+        book!.entities.any((e) => normalizeName(e) == normalizeName(n))) {
+      return;
+    }
+    book!.entities.add(n);
+    _synced!.saveSettings();
+    await _changed();
+  }
+
+  /// Shows [company] under [heading] in claims and totals (null: on its own).
+  Future<void> setCompanyGroup(String company, String? heading) async {
+    final g = book!.companies.groups;
+    if (heading == null || heading == company) {
+      g.remove(company);
+    } else {
+      g[company] = heading;
+    }
+    _synced!.saveSettings();
+    await _changed();
+  }
+
+  /// From [date], new entries use [to] instead of [from]. Past entries keep
+  /// [from].
+  Future<void> replaceCompany(String from, String to, DateTime date) async {
+    final b = book!;
+    if (!b.entities.any((e) => normalizeName(e) == normalizeName(to))) {
+      b.entities.add(to.trim());
+    }
+    b.companies.renames
+      ..removeWhere((r) => normalizeName(r.from) == normalizeName(from))
+      ..add(CompanyRename(from: from, to: to.trim(), fromDate: date));
+    _synced!.saveSettings();
+    await _changed();
+  }
+
+  Future<void> undoReplaceCompany(String from) async {
+    book!.companies.renames.removeWhere(
+      (r) => normalizeName(r.from) == normalizeName(from),
+    );
+    _synced!.saveSettings();
+    await _changed();
+  }
+
+  // ------------------------------------------------------- statements
+
+  Future<void> saveLayout(StatementLayout l) async {
+    book!.layouts[l.signature] = l;
+    _synced!.saveSettings();
+    await _changed();
+  }
+
+  /// Applies the statement fixes you approved, in one go.
+  Future<void> applyStatementFixes({
+    List<Txn> add = const [],
+    List<Txn> update = const [],
+    List<String> delete = const [],
+    ({String accountId, Paise amount, DateTime asOf})? actual,
+    ({String accountId, Paise opening})? opening,
+  }) async {
+    for (final t in [...add, ...update]) {
+      _synced!.putTxn(t);
+    }
+    for (final id in delete) {
+      _synced!.deleteTxn(id);
+    }
+    if (actual != null) {
+      _synced!.setActual(actual.accountId, actual.amount, actual.asOf);
+    }
+    if (opening != null) {
+      final a = book!.account(opening.accountId)!;
+      _synced!.putAccount(a.copyWith(openingBalance: opening.opening));
+    }
+    await _changed();
+  }
+
   // ------------------------------------------------- this device only
 
   Map<String, Object?> _prefs = {};
-
-  /// Speech language for voice entry, e.g. en_IN, ml_IN, hi_IN.
-  String get voiceLocale => (_prefs['voiceLocale'] as String?) ?? 'en_IN';
 
   /// Ask for fingerprint or device PIN when the app starts. On by default
   /// on phones.

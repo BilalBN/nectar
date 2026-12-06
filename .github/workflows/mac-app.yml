@@ -21,6 +21,19 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Voice model (Whisper base, English)
+        # Bundled so voice works offline from the first launch.
+        uses: actions/cache@v4
+        with:
+          path: apps/nectar/assets/models/ggml-base.en-q5_1.bin
+          key: whisper-ggml-base.en-q5_1
+      - name: Download the voice model if not cached
+        run: |
+          f=assets/models/ggml-base.en-q5_1.bin
+          if [ ! -s "$f" ]; then
+            curl -fL --retry 3 -o "$f" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin
+          fi
+          ls -lh "$f"
       - run: flutter pub get
       - run: flutter test
       - run: flutter build macos --release

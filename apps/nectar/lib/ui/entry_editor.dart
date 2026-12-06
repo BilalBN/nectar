@@ -254,9 +254,11 @@ class _EntryEditorState extends State<EntryEditor> {
                           'Company',
                           d.entity,
                           {
-                            for (final e in book.entities) e: e,
+                            // A replaced company (C4B after the switch) is
+                            // only offered for older dates.
+                            for (final e in book.entitiesOn(d.date)) e: e,
                             if (d.entity != null &&
-                                !book.entities.contains(d.entity))
+                                !book.entitiesOn(d.date).contains(d.entity))
                               d.entity!: d.entity!,
                           },
                           (v) => touch('entity', () {
@@ -293,7 +295,8 @@ class _EntryEditorState extends State<EntryEditor> {
                 if (showParty) ...[
                   const SizedBox(height: 12),
                   _dropdown<String>('party', 'Person or party', d.partyId, {
-                    for (final p in book.parties) p.id: p.name,
+                    for (final p in book.parties)
+                      if (!p.archived || p.id == d.partyId) p.id: p.name,
                   }, (v) => touch('party', () => d.partyId = v)),
                 ],
                 const SizedBox(height: 16),
@@ -465,7 +468,8 @@ class _EntryEditorState extends State<EntryEditor> {
     String? value,
     ValueChanged<String?> onChanged,
   ) => _dropdown<String>(field, label, value, {
-    for (final a in book.accounts) a.id: a.name,
+    for (final a in book.accounts)
+      if (!a.archived || a.id == value) a.id: a.name,
   }, onChanged);
 
   Widget _dropdown<T>(

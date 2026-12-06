@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/app_state.dart';
+import '../editors.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -20,8 +21,10 @@ class _DuesPageState extends State<DuesPage> {
   Widget build(BuildContext context) {
     final b = widget.state.book!;
     final l = widget.state.ledger;
-    final dues = [for (final p in b.parties) l.due(p.id)]
-      ..sort((a, c) => c.net.abs().compareTo(a.net.abs()));
+    final dues = [
+      for (final p in b.parties)
+        if (showSettled || !p.archived) l.due(p.id),
+    ]..sort((a, c) => c.net.abs().compareTo(a.net.abs()));
     final shown = dues.where((d) => showSettled || d.net.abs() >= 100).toList();
 
     return ListView(
@@ -33,9 +36,15 @@ class _DuesPageState extends State<DuesPage> {
               'Others owe me ${money(l.othersOweMe)} · I owe ${money(l.iOweOthers)}',
           actions: [
             FilterChip(
-              label: const Text('Show settled'),
+              label: const Text('Show settled and archived'),
               selected: showSettled,
               onSelected: (v) => setState(() => showSettled = v),
+            ),
+            FilledButton.icon(
+              key: const Key('addParty'),
+              onPressed: () => showPartyEditor(context, widget.state),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add person or company'),
             ),
           ],
         ),
@@ -45,69 +54,83 @@ class _DuesPageState extends State<DuesPage> {
             children: [
               if (shown.isEmpty) const EmptyNote('Everyone is settled.'),
               for (final d in shown)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  decoration: const BoxDecoration(
-                    border: Border(top: BorderSide(color: NColors.rule)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              d.party.name,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
+                InkWell(
+                  key: Key('party-${d.party.id}'),
+                  onTap: () =>
+                      showPartyEditor(context, widget.state, party: d.party),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: NColors.rule)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                d.party.archived
+                                    ? '${d.party.name} (archived)'
+                                    : d.party.name,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
-                            ),
-                            Text(
-                              [
-                                d.party.kind.label,
-                                if (d.lent > 0) 'lent ${money(d.lent)}',
-                                if (d.reimbursable > 0)
-                                  'to claim ${money(d.reimbursable)}',
-                                if (d.gotBack > 0)
-                                  'got back ${money(d.gotBack)}',
-                                if (d.borrowed > 0)
-                                  'borrowed ${money(d.borrowed)}',
-                                if (d.repaid > 0) 'repaid ${money(d.repaid)}',
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: NColors.muted,
+                              Text(
+                                [
+                                  d.party.kind.label,
+                                  if (d.lent > 0) 'lent ${money(d.lent)}',
+                                  if (d.reimbursable > 0)
+                                    'to claim ${money(d.reimbursable)}',
+                                  if (d.gotBack > 0)
+                                    'got back ${money(d.gotBack)}',
+                                  if (d.borrowed > 0)
+                                    'borrowed ${money(d.borrowed)}',
+                                  if (d.repaid > 0) 'repaid ${money(d.repaid)}',
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: NColors.muted,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      switch (d.status) {
-                        'They Owe Me' => const Chip2.good('Owes me'),
-                        'I Owe' => const Chip2.warn('I owe'),
-                        _ => const Chip2.quiet('Settled'),
-                      },
-                      SizedBox(
-                        width: 130,
-                        child: Text(
-                          money(d.net.abs()),
-                          textAlign: TextAlign.right,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
+                            ],
                           ),
                         ),
-                      ),
-                    ],
+                        switch (d.status) {
+                          'They Owe Me' => const Chip2.good('Owes me'),
+                          'I Owe' => const Chip2.warn('I owe'),
+                          _ => const Chip2.quiet('Settled'),
+                        },
+                        SizedBox(
+                          width: 130,
+                          child: Text(
+                            money(d.net.abs()),
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
             ],
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.only(top: 10),
+          child: Text(
+            'Tap a name to rename it or change its opening amounts.',
+            style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
         ),
       ],

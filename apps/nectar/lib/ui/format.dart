@@ -60,7 +60,7 @@ String moneyExact(Paise p) => formatInr(p);
 /// Short form for tight tiles: ₹20.5 L, ₹1.2 Cr.
 String moneyShort(Paise p) {
   final r = p.abs() / 100;
-  final sign = p < 0 ? '−' : '';
+  final sign = p < 0 ? '-' : '';
   if (r >= 10000000) return '$sign₹${(r / 10000000).toStringAsFixed(1)} Cr';
   if (r >= 100000) return '$sign₹${(r / 100000).toStringAsFixed(1)} L';
   return money(p);

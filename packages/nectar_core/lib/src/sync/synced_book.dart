@@ -319,7 +319,8 @@ class SyncedBook {
   Map<String, Object?> _metaJson() => {
     'startDate': _d(book.startDate),
     'monthlyLimit': book.monthlyLimit,
-    'entities': book.entities,
+    // Copies: applying this map clears and refills the book's own lists.
+    'entities': [...book.entities],
     if (!book.companies.isEmpty) 'companies': book.companies.toJson(),
     if (book.layouts.isNotEmpty)
       'layouts': [for (final l in book.layouts.values) l.toJson()],

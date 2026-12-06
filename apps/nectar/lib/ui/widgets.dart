@@ -30,7 +30,8 @@ class Panel extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       border: Border.all(color: borderColor),
     ),
-    child: child,
+    // Rows inside can show taps (ink) on the panel itself.
+    child: Material(type: MaterialType.transparency, child: child),
   );
 }
 

@@ -109,8 +109,10 @@ Party? companyParty(NectarBook book, String heading) {
           .firstOrNull;
 }
 
-/// Spending by category between two dates: expenses minus refunds, for the
-/// given companies (null = all). Biggest first.
+/// Spending by category between two dates, counted the way the sheet's
+/// "personal spend" is: expenses minus refunds, plus loan EMIs repaid,
+/// without SIP investments. For the given companies (null = all). Biggest
+/// first.
 List<({String category, Paise amount, int count})> spendByCategory(
   NectarBook book,
   DateTime from,
@@ -121,7 +123,7 @@ List<({String category, Paise amount, int count})> spendByCategory(
   final sums = <String, Paise>{};
   final counts = <String, int>{};
   for (final t in book.txns) {
-    if (t.type != TxnType.expense && t.type != TxnType.refund) continue;
+    if (!isSpending(t)) continue;
     final d = dateOnly(t.date);
     if (d.isBefore(f) || d.isAfter(e)) continue;
     if (include != null && !include(t.entity)) continue;
@@ -156,4 +158,13 @@ List<({Txn txn, String to})> suggestCategoryChanges(NectarBook book) {
   }
   out.sort((a, b) => b.txn.date.compareTo(a.txn.date));
   return out;
+}
+
+/// Counts as spending: expenses and refunds (not SIP investments), and
+/// loan EMIs repaid.
+bool isSpending(Txn t) {
+  if (t.category == 'Investment and SIP') return false;
+  return t.type == TxnType.expense ||
+      t.type == TxnType.refund ||
+      (t.type == TxnType.repaid && t.category == 'EMI and Loan');
 }

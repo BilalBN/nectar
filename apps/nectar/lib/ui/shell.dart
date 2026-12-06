@@ -1,9 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:nectar_core/nectar_core.dart';
+
 import '../state/app_state.dart';
+import 'entry_editor.dart';
 import 'pages/accounts_page.dart';
 import 'pages/cards_page.dart';
+import 'pages/categories_page.dart';
+import 'pages/claims_page.dart';
 import 'pages/dues_page.dart';
 import 'pages/home_page.dart';
 import 'pages/ledger_page.dart';
@@ -77,6 +82,18 @@ class _ShellState extends State<Shell> {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 12),
+                          FilledButton.icon(
+                            key: const Key('newEntry'),
+                            onPressed: () => EntryEditor.show(
+                              context,
+                              state: s,
+                              draft: Draft(text: '', date: s.today),
+                              onSave: s.saveDraft,
+                            ),
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Add entry'),
+                          ),
                           if (s.saveError != null)
                             Padding(
                               padding: const EdgeInsets.only(left: 12),
@@ -108,6 +125,8 @@ class _ShellState extends State<Shell> {
     Section.accounts => AccountsPage(state: s),
     Section.cards => CardsPage(state: s),
     Section.dues => DuesPage(state: s),
+    Section.claims => ClaimsPage(state: s),
+    Section.categories => CategoriesPage(state: s),
     Section.review => ReviewPage(state: s),
     Section.settings => SettingsPage(state: s),
   };
@@ -204,6 +223,8 @@ class _Sidebar extends StatelessWidget {
           item(Section.accounts, 'Accounts', Icons.account_balance_outlined),
           item(Section.cards, 'Cards', Icons.credit_card_outlined),
           item(Section.dues, 'Dues', Icons.swap_horiz),
+          item(Section.claims, 'Claims', Icons.receipt_long_outlined),
+          item(Section.categories, 'Categories', Icons.donut_large_outlined),
           item(
             Section.review,
             'Needs review',

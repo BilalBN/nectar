@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../../state/app_state.dart';
+import '../companies_panel.dart';
 import '../files.dart';
 import '../format.dart';
 import '../sync_panel.dart';
@@ -72,16 +73,9 @@ class SettingsPage extends StatelessWidget {
               ),
               if (voiceSupported)
                 row(
-                  'Voice language',
-                  'Download it for offline use in Android settings (Google → Voice → Offline speech recognition) so your words stay on the phone.',
-                  DropdownButton<String>(
-                    value: state.voiceLocale,
-                    items: [
-                      for (final e in voiceLanguages.entries)
-                        DropdownMenuItem(value: e.key, child: Text(e.value)),
-                    ],
-                    onChanged: (v) => state.setPref('voiceLocale', v),
-                  ),
+                  'Voice',
+                  'Speech is turned into text on this device by Whisper, in English. Your names (accounts, people, companies) help it spell them right.',
+                  const Icon(Icons.mic_none, color: NColors.accent),
                 ),
             ],
           ),
@@ -164,8 +158,10 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        CompaniesPanel(state: state),
+        const SizedBox(height: 16),
         const Text(
-          'Nectar M2 · Mac and Android with encrypted sync. Coming next: two-way Google Sheets (M3), nightly exports (M4).',
+          'Nectar 0.3 · Mac and Android with encrypted sync, claims and statement checks. Coming next: business ledger (M3).',
           style: TextStyle(fontSize: 12, color: NColors.muted),
         ),
       ],

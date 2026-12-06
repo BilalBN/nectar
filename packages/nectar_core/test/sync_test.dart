@@ -81,6 +81,32 @@ void main() {
   NectarBook emptyBook() => NectarBook(startDate: day(1));
 
   group('two devices', () {
+    test(
+      'settings changes keep the company list and reach the other side',
+      () async {
+        final server = MemoryServer();
+        final mac = Device('mac', sampleBook(), server, key, clock: tick);
+        final phone = Device('phone', emptyBook(), server, key, clock: tick);
+        mac.synced.recordEverything();
+        await mac.sync();
+        await phone.sync();
+        final companies = [...mac.book.entities];
+        mac.synced.setMeta(monthlyLimit: 5000000);
+        mac.book.companies.groups['Gridnova'] = 'C4B';
+        mac.book.companies.renames.add(
+          CompanyRename(from: 'C4B', to: 'Gridnova', fromDate: day(20)),
+        );
+        mac.synced.saveSettings();
+        expect(mac.book.entities, companies);
+        await mac.sync();
+        await phone.sync();
+        expect(phone.book.entities, companies);
+        expect(phone.book.monthlyLimit, 5000000);
+        expect(phone.book.companies.groups, {'Gridnova': 'C4B'});
+        expect(phone.book.companies.renames.single.to, 'Gridnova');
+      },
+    );
+
     test('a new device receives the whole book', () async {
       final server = MemoryServer();
       final mac = Device('mac', sampleBook(), server, key, clock: tick);

@@ -18,7 +18,7 @@ fun signingValue(name: String): String? =
 android {
     namespace = "com.crypt4bits.nectar"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "29.0.13113456"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

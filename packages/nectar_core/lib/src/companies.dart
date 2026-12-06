@@ -91,7 +91,7 @@ class Companies {
   bool get isEmpty => groups.isEmpty && renames.isEmpty;
 
   Map<String, Object?> toJson() => {
-    'groups': groups,
+    'groups': {...groups},
     'renames': [for (final r in renames) r.toJson()],
   };
 

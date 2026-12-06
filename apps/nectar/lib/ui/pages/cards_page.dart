@@ -14,7 +14,7 @@ class CardsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = state.book!;
     final l = state.ledger;
-    final cards = b.accounts.where((a) => a.isCard).toList();
+    final cards = b.accounts.where((a) => a.isCard && !a.archived).toList();
     final due = {
       for (final d in b.dueSoon(state.today, days: 40).where((d) => d.isCard))
         d.accountId!: d,
@@ -52,7 +52,7 @@ class CardsPage extends StatelessWidget {
 
   Future<void> _addStatement(BuildContext context, Account? card) async {
     final b = state.book!;
-    final cards = b.accounts.where((a) => a.isCard).toList();
+    final cards = b.accounts.where((a) => a.isCard && !a.archived).toList();
     if (cards.isEmpty) return;
     var cardId = (card ?? cards.first).id;
     DateTime stmtDate(String id) {
@@ -319,9 +319,7 @@ class _CheckLine extends StatelessWidget {
       'Missing Entries' => Chip2.warn(
         '${moneyExact(diff)} on the statement isn’t logged',
       ),
-      _ => Chip2.info(
-        'You logged ${moneyExact(-diff)} more, maybe next cycle',
-      ),
+      _ => Chip2.info('You logged ${moneyExact(-diff)} more, maybe next cycle'),
     };
   }
 }

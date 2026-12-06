@@ -4,6 +4,7 @@ import 'package:nectar_core/nectar_core.dart';
 import '../../state/app_state.dart';
 import '../entry_editor.dart';
 import '../format.dart';
+import '../spending.dart';
 import '../theme.dart';
 import '../txn_row.dart';
 import '../widgets.dart';
@@ -29,6 +30,19 @@ class HomePage extends StatelessWidget {
         return c != 0 ? c : order[b.id]!.compareTo(order[a.id]!);
       });
     final limit = month.limit;
+    final monthStart = DateTime.utc(today.year, today.month);
+    final lastStart = DateTime.utc(today.year, today.month - 1);
+    final lastEnd = DateTime.utc(today.year, today.month, 0);
+    Paise spent(DateTime f, DateTime e) =>
+        spendByCategory(book, f, e).fold(0, (t, r) => t + r.amount);
+    final spentNow = spent(monthStart, today);
+    final spentLast = spent(lastStart, lastEnd);
+    final claims = claimsByCompany(
+      book,
+      stages: const {Claim.toClaim, Claim.claimed},
+    );
+    final toComeBack = claims.fold<Paise>(0, (t, g) => t + g.outstanding);
+    final dueTotal = due.fold<Paise>(0, (t, d) => t + d.amount);
 
     return ListView(
       padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
@@ -94,6 +108,56 @@ class HomePage extends StatelessWidget {
                 onTap: () => state.go(Section.dues),
               ),
             ];
+            tiles.addAll([
+              StatTile(
+                label: 'Spent this month · all',
+                value: money(spentNow),
+                footnote: Text(
+                  'Last month ${money(spentLast)}',
+                  style: const TextStyle(fontSize: 12, color: NColors.muted),
+                ),
+              ),
+              StatTile(
+                label: 'Came in this month',
+                value: money(month.income),
+                footnote: month.invested > 0
+                    ? Text(
+                        'Invested ${money(month.invested)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: NColors.muted,
+                        ),
+                      )
+                    : null,
+              ),
+              StatTile(
+                key: const Key('claimsTile'),
+                label: 'Claims to come back',
+                value: money(toComeBack),
+                footnote: Text(
+                  claims.isEmpty
+                      ? 'Nothing to claim'
+                      : claims
+                            .take(3)
+                            .map(
+                              (g) =>
+                                  '${g.heading} ${moneyShort(g.outstanding)}',
+                            )
+                            .join(' · '),
+                  style: const TextStyle(fontSize: 12, color: NColors.muted),
+                ),
+                onTap: () => state.go(Section.claims),
+              ),
+              StatTile(
+                label: 'Due soon · next 10 days',
+                value: money(dueTotal),
+                warn: due.any((d) => d.date.difference(today).inDays <= 4),
+                footnote: Text(
+                  '${due.length} ${due.length == 1 ? 'payment' : 'payments'}',
+                  style: const TextStyle(fontSize: 12, color: NColors.muted),
+                ),
+              ),
+            ]);
             const gap = 12.0;
             final w = (c.maxWidth - gap * (cols - 1)) / cols;
             return Wrap(
@@ -123,6 +187,8 @@ class HomePage extends StatelessWidget {
             ],
           ),
         ],
+        const SizedBox(height: 20),
+        SpendingPanel(state: state),
         const SizedBox(height: 20),
         LayoutBuilder(
           builder: (context, c) {

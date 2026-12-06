@@ -22,3 +22,5 @@ exports/
 **/android/key.properties
 *.jks
 *.keystore
+# Whisper model: downloaded by CI, too big for git
+apps/nectar/assets/models/*.bin

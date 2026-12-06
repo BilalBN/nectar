@@ -25,9 +25,16 @@ void main() {
     tester,
   ) async {
     await startApp(tester, book: sampleBook());
-    // 50,000 − 4,000 top-up − 2,000 lent + 4,000 into PhonePe
+    // 50,000 - 4,000 top-up - 2,000 lent + 4,000 into PhonePe
     expect(find.text('₹48,000'), findsOneWidget);
     expect(find.textContaining('1 entry needs a look'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Due in the next 10 days'),
+      300,
+      scrollable: find
+          .ancestor(of: find.text('₹48,000'), matching: find.byType(Scrollable))
+          .first,
+    );
     expect(find.text('Due in the next 10 days'), findsOneWidget);
     expect(find.text('HDFC RuPay CC'), findsWidgets);
     expect(tester.takeException(), isNull);
@@ -126,7 +133,7 @@ void main() {
     final t = store.book!.txns.last;
     expect(t.toAccountId, 'acc-phonepe-wallet');
     expect(t.sheetRef, 'Log!42');
-    expect(find.text('All clear — nothing waiting.'), findsOneWidget);
+    expect(find.text('All clear. Nothing waiting.'), findsOneWidget);
     expect(state.book!.review, isEmpty);
   });
 

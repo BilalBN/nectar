@@ -36,7 +36,7 @@ class TxnRow extends StatelessWidget {
     ].join(' · ');
     final sign = t.type.isInflow
         ? '+'
-        : (t.type == TxnType.transfer ? '' : '−');
+        : (t.type == TxnType.transfer ? '' : '-');
     final amountColor = t.type.isInflow ? NColors.accent : NColors.ink;
 
     final narrow = MediaQuery.sizeOf(context).width < 720;

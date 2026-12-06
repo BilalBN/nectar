@@ -72,7 +72,7 @@ void main() {
   testWidgets('a narrow window gets the phone layout', (tester) async {
     await startApp(tester, book: sampleBook(), size: phone);
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.byKey(const Key('mic')), findsOneWidget);
+    expect(find.byKey(const Key('addButton')), findsOneWidget);
     expect(find.text('₹48,000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
