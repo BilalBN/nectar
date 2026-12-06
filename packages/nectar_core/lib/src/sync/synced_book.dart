@@ -1,5 +1,7 @@
 import '../book.dart';
 import '../codec.dart';
+import '../companies.dart';
+import '../statement/statement.dart';
 import '../ids.dart';
 import '../model.dart';
 import 'hlc.dart';
@@ -123,6 +125,9 @@ class SyncedBook {
   void deleteTxn(String id) => _record('txn:$id', null);
   void putAccount(Account a) => _record('account:${a.id}', accountToJson(a));
   void putParty(Party p) => _record('party:${p.id}', partyToJson(p));
+  void putCategory(Category c) =>
+      _record('category:${c.name}', {'name': c.name, 'limit': c.monthlyLimit});
+  void deleteCategory(String name) => _record('category:$name', null);
   void putRecurring(Recurring r) =>
       _record('recurring:${r.id}', recurringToJson(r));
   void putStatement(CardStatement s) =>
@@ -296,6 +301,17 @@ class SyncedBook {
           b.entities
             ..clear()
             ..addAll((data['entities'] as List).cast<String>());
+          b.companies = Companies.fromJson(
+            (data['companies'] as Map?)?.cast<String, Object?>(),
+          );
+          b.layouts
+            ..clear()
+            ..addAll({
+              for (final l in (data['layouts'] as List?) ?? const [])
+                (l as Map)['signature'] as String: StatementLayout.fromJson(
+                  l.cast<String, Object?>(),
+                ),
+            });
         }
     }
   }
@@ -304,7 +320,14 @@ class SyncedBook {
     'startDate': _d(book.startDate),
     'monthlyLimit': book.monthlyLimit,
     'entities': book.entities,
+    if (!book.companies.isEmpty) 'companies': book.companies.toJson(),
+    if (book.layouts.isNotEmpty)
+      'layouts': [for (final l in book.layouts.values) l.toJson()],
   };
+
+  /// Saves company groups, renames, the company list and statement layouts
+  /// (they travel together as the book's settings).
+  void saveSettings() => _record('meta', _metaJson());
 
   static String _d(DateTime d) =>
       dateOnly(d).toIso8601String().substring(0, 10);

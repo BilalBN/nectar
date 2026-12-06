@@ -1,9 +1,11 @@
+import 'companies.dart';
 import 'ids.dart';
 import 'import_personal_sheet.dart';
 import 'ledger.dart';
 import 'model.dart';
 import 'money.dart';
 import 'quick_entry.dart';
+import 'statement/statement.dart';
 import 'validate.dart';
 
 /// A card statement total you entered or imported, for the statement check.
@@ -74,7 +76,11 @@ class NectarBook {
     List<ReviewItem>? review,
     List<CardStatement>? statements,
     Map<String, ActualBalance>? actuals,
-  }) : accounts = accounts ?? [],
+    Companies? companies,
+    Map<String, StatementLayout>? layouts,
+  }) : companies = companies ?? Companies(),
+       layouts = layouts ?? {},
+       accounts = accounts ?? [],
        parties = parties ?? [],
        txns = txns ?? [],
        recurring = recurring ?? [],
@@ -113,6 +119,48 @@ class NectarBook {
   final List<CardStatement> statements;
   final Map<String, ActualBalance> actuals;
 
+  /// Which companies are shown together, and renames like C4B → Gridnova.
+  Companies companies;
+
+  /// Statement layouts you set by hand, by bank.
+  final Map<String, StatementLayout> layouts;
+
+  /// Companies offered for a new entry on [date]: a replaced name is hidden
+  /// from its rename date on (old entries keep it).
+  List<String> entitiesOn(DateTime date) => [
+    for (final e in entities)
+      if (!companies.isRetired(e, date)) e,
+  ];
+
+  /// Categories Nectar adds to every book, to split up "Shopping and
+  /// Personal Care".
+  static const extraCategories = [
+    'Clothing and Footwear',
+    'Cosmetics and Grooming',
+    'Home and Kitchen',
+    'Electronics and Home Appliances',
+  ];
+
+  /// The [extraCategories] this book doesn't have yet.
+  List<String> get missingCategories => [
+    for (final c in extraCategories)
+      if (!categories.any((x) => normalizeName(x.name) == normalizeName(c))) c,
+  ];
+
+  /// Shows Gridnova under C4B when both exist and nothing was set yet.
+  /// Returns true if it changed anything.
+  bool applyDefaultGroups() {
+    if (companies.groups.isNotEmpty) return false;
+    bool has(String n) => entities.any((e) => normalizeName(e) == n);
+    if (has('gridnova') && has('c4b')) {
+      final g = entities.firstWhere((e) => normalizeName(e) == 'gridnova');
+      final c = entities.firstWhere((e) => normalizeName(e) == 'c4b');
+      companies.groups[g] = c;
+      return true;
+    }
+    return false;
+  }
+
   Ledger get ledger => Ledger(
     accounts: accounts,
     parties: parties,
@@ -122,13 +170,20 @@ class NectarBook {
   );
 
   QuickEntry quickEntry({DateTime Function()? clock}) => QuickEntry(
-    accounts: accounts,
-    parties: parties,
+    accounts: [
+      for (final a in accounts)
+        if (!a.archived) a,
+    ],
+    parties: [
+      for (final p in parties)
+        if (!p.archived) p,
+    ],
     recurring: recurring,
     entities: entities,
     categories: [for (final c in categories) c.name],
     history: txns,
     clock: clock,
+    entityOn: companies.isEmpty ? null : companies.nameOn,
   );
 
   Account? account(String? id) =>

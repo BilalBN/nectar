@@ -42,7 +42,10 @@ void main(List<String> a) {
       score('claim (expenses)', d.claim == t.claim);
     }
     score('account (not said)', d.accountId == t.accountId);
-    if (t.type.needsParty) score('party', d.partyId == t.partyId);
+    // A named person fills the party once the type is set to money owed.
+    if (t.type.needsParty) {
+      score('party', (d.partyId ?? d.mentionedPartyId) == t.partyId);
+    }
     // Same entry with the account said out loud.
     final acc = imp.accounts.firstWhere((x) => x.id == t.accountId);
     final spoken = t.type == TxnType.transfer

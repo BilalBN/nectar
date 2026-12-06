@@ -8,7 +8,8 @@ environment:
 
 dependencies:
   cryptography: ^2.9.0
-  excel: ^4.0.6
+  archive: ^4.0.9
+  xml: ^6.5.0
 
 dev_dependencies:
   lints: ^6.0.0

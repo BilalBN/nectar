@@ -1,27 +1,26 @@
-import 'package:excel/excel.dart';
 import 'package:nectar_core/nectar_core.dart';
 import 'package:test/test.dart';
 
 /// Builds a small workbook with the same tab layout as the real
 /// Personal Finance sheet.
 List<int> buildWorkbook() {
-  final x = Excel.createExcel();
+  final tabs = <String, List<List<Object?>>>{
+    for (final t in ['Accounts', 'Log', 'Dues', 'Plan', 'Lists']) t: [],
+  };
   void put(String tab, int row, List<Object?> values) {
-    final s = x[tab];
-    for (var c = 0; c < values.length; c++) {
-      final v = values[c];
-      final cell = s.cell(
-        CellIndex.indexByColumnRow(columnIndex: c, rowIndex: row),
-      );
-      cell.value = switch (v) {
-        null => null,
-        int() => IntCellValue(v),
-        double() => DoubleCellValue(v),
-        DateTime() => DateCellValue(year: v.year, month: v.month, day: v.day),
-        Formula(:final f) => FormulaCellValue(f),
-        _ => TextCellValue(v.toString()),
-      };
+    final rows = tabs[tab]!;
+    while (rows.length <= row) {
+      rows.add([]);
     }
+    rows[row] = [
+      for (final v in values)
+        switch (v) {
+          Formula(:final f) => XlsxFormula(
+            f.startsWith('=') ? f.substring(1) : f,
+          ),
+          _ => v,
+        },
+    ];
   }
 
   put('Accounts', 0, ['Start Date', DateTime(2026, 10, 1)]);
@@ -169,7 +168,7 @@ List<int> buildWorkbook() {
   put('Lists', 0, ['Types', 'Entities', 'Categories']);
   put('Lists', 1, ['Expense', 'Personal', 'Food and Dining']);
   put('Lists', 2, ['Income', 'CAX', 'Investment and SIP']);
-  return x.encode()!;
+  return encodeXlsx(tabs);
 }
 
 class Formula {
@@ -249,7 +248,7 @@ void main() {
   });
 
   test('a workbook without the expected tabs is rejected clearly', () {
-    final empty = Excel.createExcel().encode()!;
+    final empty = encodeXlsx({'Sheet1': []});
     expect(
       () => PersonalSheetImport.fromXlsx(empty),
       throwsA(

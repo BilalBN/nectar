@@ -23,6 +23,10 @@ class Draft {
   String? partyId;
   String? recurringId;
 
+  /// A person named in the sentence. It only becomes [partyId] when money
+  /// is owed (lent, borrowed...) or the expense was paid for them.
+  String? mentionedPartyId;
+
   /// How sure Nectar is about each field: type, amount, account, toAccount,
   /// category, entity, party, date.
   final Map<String, Confidence> confidence = {};
@@ -59,6 +63,7 @@ class QuickEntry {
     this.categories = const [],
     List<Txn> history = const [],
     DateTime Function()? clock,
+    this.entityOn,
   }) : _clock = clock ?? DateTime.now,
        _history = List.of(history) {
     _buildAccountIndex();
@@ -72,6 +77,10 @@ class QuickEntry {
 
   /// Your category names; keyword guesses outside this list are skipped.
   final List<String> categories;
+
+  /// The company name to use on a date, e.g. "C4B" → "Gridnova" after the
+  /// rename date.
+  final String Function(String entity, DateTime date)? entityOn;
   final DateTime Function() _clock;
   final List<Txn> _history;
 
@@ -602,8 +611,11 @@ class QuickEntry {
     }
     if (best == null) return;
     // On a plain expense a name is just part of the description
-    // ("lunch with Dinesh"); it becomes the party only for money owed.
-    if (d.type.needsParty || d.entity == null) {
+    // ("food with Firu and Neethu"); it becomes the party only for money
+    // owed, or when the expense was paid for someone ("paid for Neethu").
+    d.mentionedPartyId = best.id;
+    final paidFor = at > 0 && w[at - 1] == 'for';
+    if (d.type.needsParty || paidFor) {
       d.partyId = best.id;
       d.confidence['party'] = d.type.needsParty
           ? Confidence.high
@@ -799,6 +811,10 @@ class QuickEntry {
         d.confidence['account'] = c == Confidence.high ? Confidence.medium : c;
       }
     }
+    if (d.partyId == null && d.type.needsParty && d.mentionedPartyId != null) {
+      d.partyId = d.mentionedPartyId;
+      d.confidence['party'] = Confidence.high;
+    }
     if (d.partyId == null && d.type.needsParty) {
       final (p, c) = vote((t) => t.type.needsParty ? t.partyId : null);
       if (p != null) {
@@ -815,6 +831,12 @@ class QuickEntry {
   // ------------------------------------------------------------ defaults
 
   // Checked in order: the first group with a matching word wins.
+  static const _olderCategory = {
+    'Clothing and Footwear': 'Shopping and Personal Care',
+    'Cosmetics and Grooming': 'Shopping and Personal Care',
+    'Home and Kitchen': 'Home Care',
+  };
+
   static const _keywordCategories = {
     'Bank Charges and Interest': [
       'fee',
@@ -858,6 +880,17 @@ class QuickEntry {
       'porter',
     ],
     'Electronics and Home Appliances': [
+      'earphones',
+      'earbuds',
+      'speaker',
+      'keyboard',
+      'mouse',
+      'monitor',
+      'cable',
+      'powerbank',
+      'smartwatch',
+      'ipad',
+      'camera',
       'mixer',
       'headphone',
       'laptop',
@@ -912,28 +945,93 @@ class QuickEntry {
       'service',
       'charging',
     ],
-    'Shopping and Personal Care': [
-      'shopping',
+    'Clothing and Footwear': [
       'shirt',
+      'tshirt',
       'shoes',
-      'haircut',
-      'salon',
+      'shoe',
       'clothes',
+      'clothing',
       'myntra',
+      'ajio',
       'churidar',
+      'chudidar',
+      'chudridar',
       'belt',
       'shorts',
       'dress',
+      'jeans',
+      'pant',
+      'pants',
+      'trousers',
+      'kurta',
+      'saree',
+      'socks',
+      'slippers',
+      'footwear',
+      'jacket',
     ],
+    'Cosmetics and Grooming': [
+      'haircut',
+      'hair',
+      'salon',
+      'cosmetic',
+      'cosmetics',
+      'cream',
+      'lotion',
+      'perfume',
+      'shampoo',
+      'soap',
+      'facewash',
+      'nykaa',
+      'makeup',
+      'deodorant',
+      'sunscreen',
+      'moisturiser',
+      'moisturizer',
+      'grooming',
+      'trimmer',
+    ],
+    'Home and Kitchen': [
+      'utensil',
+      'utensils',
+      'cooker',
+      'kadai',
+      'plates',
+      'cookware',
+      'vessel',
+      'vessels',
+      'kitchen',
+      'mug',
+      'bedsheet',
+      'pillow',
+      'curtain',
+      'mattress',
+      'furniture',
+      'bucket',
+      'flask',
+    ],
+    'Shopping and Personal Care': ['shopping'],
     'Home Care': ['cleaner', 'tissue', 'towel', 'detergent'],
   };
+
+  /// The category a description's words point to ("shirt" → Clothing and
+  /// Footwear), or null.
+  String? keywordCategoryFor(String text) =>
+      _keywordCategory(Draft(text: text, date: DateTime.utc(2000)));
 
   String? _keywordCategory(Draft d) {
     if (d.type != TxnType.expense && d.type != TxnType.income) return null;
     final toks = _keyTokens(d.text);
     for (final e in _keywordCategories.entries) {
-      if (categories.isNotEmpty && !categories.contains(e.key)) continue;
-      if (e.value.any((k) => toks.contains(_stem(k)))) return e.key;
+      var cat = e.key;
+      // Books without the newer categories use the broader old one.
+      if (categories.isNotEmpty && !categories.contains(cat)) {
+        final older = _olderCategory[cat];
+        if (older == null || !categories.contains(older)) continue;
+        cat = older;
+      }
+      if (e.value.any((k) => toks.contains(_stem(k)))) return cat;
     }
     return null;
   }
@@ -976,6 +1074,19 @@ class QuickEntry {
         d.confidence['account'] = Confidence.medium;
       }
     }
+    // No company word and no business pattern: it's personal.
+    if (d.entity == null &&
+        (d.type == TxnType.expense ||
+            d.type == TxnType.income ||
+            d.type == TxnType.refund)) {
+      final personal = entities
+          .where((e) => normalizeName(e) == 'personal')
+          .firstOrNull;
+      if (personal != null) {
+        d.entity = personal;
+        d.confidence['entity'] = Confidence.medium;
+      }
+    }
     if (d.entity != null &&
         d.type == TxnType.expense &&
         d.claim == Claim.none &&
@@ -990,6 +1101,19 @@ class QuickEntry {
       d.description = d.type == TxnType.transfer && to != null
           ? (to.isCard ? '${to.name} bill' : 'Transfer to ${name(to.id)}')
           : d.type.label;
+    }
+    if (d.entity != null && entityOn != null) {
+      d.entity = entityOn!(d.entity!, d.date);
+    }
+    // Closed accounts learned from history aren't offered.
+    if (d.accountId != null && !accounts.any((a) => a.id == d.accountId)) {
+      d.accountId = null;
+    }
+    if (d.toAccountId != null && !accounts.any((a) => a.id == d.toAccountId)) {
+      d.toAccountId = null;
+    }
+    if (d.partyId != null && !parties.any((p) => p.id == d.partyId)) {
+      d.partyId = null;
     }
     d.confidence.putIfAbsent('type', () => Confidence.medium);
     d.confidence.putIfAbsent('date', () => Confidence.high);

@@ -26,7 +26,7 @@ class ReviewPage extends StatelessWidget {
               'These entries don’t count towards balances until they’re fixed.',
         ),
         if (items.isEmpty)
-          const Panel(child: EmptyNote('All clear — nothing waiting.')),
+          const Panel(child: EmptyNote('All clear. Nothing waiting.')),
         for (final item in items) ...[
           Panel(
             child: Flex(

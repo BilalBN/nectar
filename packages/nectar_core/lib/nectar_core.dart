@@ -3,6 +3,7 @@
 library;
 
 export 'src/book.dart';
+export 'src/claims.dart';
 export 'src/codec.dart';
 export 'src/ids.dart';
 export 'src/import_personal_sheet.dart';
@@ -14,3 +15,7 @@ export 'src/sync/hlc.dart';
 export 'src/sync/synced_book.dart';
 export 'src/money.dart';
 export 'src/validate.dart';
+export 'src/companies.dart';
+export 'src/xlsx.dart';
+export 'src/statement/reconcile.dart';
+export 'src/statement/statement.dart';

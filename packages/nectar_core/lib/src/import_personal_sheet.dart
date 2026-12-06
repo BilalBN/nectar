@@ -1,4 +1,4 @@
-import 'package:excel/excel.dart';
+import 'xlsx.dart';
 
 import 'ids.dart';
 import 'model.dart';
@@ -42,11 +42,11 @@ class PersonalSheetImport {
   /// Reads the Personal Finance workbook (.xlsx) with tabs Accounts, Log,
   /// Dues, Plan and Lists. Formula cells are ignored: Nectar recalculates.
   static PersonalSheetImport fromXlsx(List<int> bytes) {
-    final book = Excel.decodeBytes(bytes);
+    final book = XlsxWorkbook.decode(bytes);
     _Grid tab(String name) {
-      final t = book.tables[name];
+      final t = book.sheets[name];
       if (t == null) throw FormatException('The workbook has no "$name" tab');
-      return _Grid(name, t.rows);
+      return _Grid(name, t);
     }
 
     // ---- Accounts ----
@@ -232,19 +232,19 @@ class PersonalSheetImport {
 
 // ---- cell helpers ----
 
-/// A tab's rows, read once (the excel package rebuilds them on every call).
+/// A tab's rows.
 class _Grid {
   _Grid(this.name, this.rows);
   final String name;
-  final List<List<Data?>> rows;
+  final List<List<XCell?>> rows;
   int get maxRows => rows.length;
 }
 
-CellValue? _cell(_Grid s, int row, int col) {
+XCell? _cell(_Grid s, int row, int col) {
   if (row >= s.maxRows) return null;
   final r = s.rows[row];
   if (col >= r.length) return null;
-  return r[col]?.value;
+  return r[col];
 }
 
 int _findRow(_Grid s, int col, String text) {
@@ -254,29 +254,22 @@ int _findRow(_Grid s, int col, String text) {
   throw FormatException('Could not find "$text" in ${s.name}');
 }
 
-String? _str(CellValue? v) {
-  if (v == null || v is FormulaCellValue) return null;
-  final s = switch (v) {
-    TextCellValue() => v.value.toString(),
-    IntCellValue() => v.value.toString(),
-    DoubleCellValue() => v.value.toString(),
-    _ => v.toString(),
-  };
+String? _str(XCell? v) {
+  if (v == null || v is XFormula) return null;
+  final s = v.text;
   return s.trim().isEmpty ? null : s;
 }
 
-num? _num(CellValue? v) => switch (v) {
-  IntCellValue() => v.value,
-  DoubleCellValue() => v.value,
-  TextCellValue() => evaluateArithmetic(v.value.toString()),
+num? _num(XCell? v) => switch (v) {
+  XNumber() => v.value,
+  XText() => evaluateArithmetic(v.value),
   // Typed sums like "=240+390" are worked out; other formulas are skipped.
-  FormulaCellValue() => evaluateArithmetic(v.formula),
+  XFormula() => evaluateArithmetic(v.formula),
   _ => null,
 };
 
-DateTime? _date(CellValue? v) => switch (v) {
-  DateCellValue() => DateTime.utc(v.year, v.month, v.day),
-  DateTimeCellValue() => DateTime.utc(v.year, v.month, v.day),
+DateTime? _date(XCell? v) => switch (v) {
+  XDate() => DateTime.utc(v.value.year, v.value.month, v.value.day),
   _ => null,
 };
 

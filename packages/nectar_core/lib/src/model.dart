@@ -112,6 +112,7 @@ class Account {
     this.cardLimit,
     this.statementDay,
     this.dueDay,
+    this.archived = false,
   });
 
   final String id;
@@ -134,6 +135,10 @@ class Account {
   final int? statementDay;
   final int? dueDay;
 
+  /// Closed or no longer used: hidden from pickers and lists, but its past
+  /// entries and balance stay.
+  final bool archived;
+
   bool get isCard => kind == AccountKind.creditCard;
 
   Account copyWith({
@@ -141,22 +146,27 @@ class Account {
     List<String>? aliases,
     AccountKind? kind,
     Ownership? ownership,
+    String? holder,
+    String? last4,
     Paise? openingBalance,
     Paise? cardLimit,
     int? statementDay,
     int? dueDay,
+    bool? archived,
+    bool clearCardDetails = false,
   }) => Account(
     id: id,
     name: name ?? this.name,
     kind: kind ?? this.kind,
     aliases: aliases ?? this.aliases,
     ownership: ownership ?? this.ownership,
-    holder: holder,
-    last4: last4,
+    holder: holder ?? this.holder,
+    last4: last4 ?? this.last4,
     openingBalance: openingBalance ?? this.openingBalance,
-    cardLimit: cardLimit ?? this.cardLimit,
-    statementDay: statementDay ?? this.statementDay,
-    dueDay: dueDay ?? this.dueDay,
+    cardLimit: clearCardDetails ? null : cardLimit ?? this.cardLimit,
+    statementDay: clearCardDetails ? null : statementDay ?? this.statementDay,
+    dueDay: clearCardDetails ? null : dueDay ?? this.dueDay,
+    archived: archived ?? this.archived,
   );
 
   bool answersTo(String text) {
@@ -175,6 +185,7 @@ class Party {
     this.openingTheyOwe = 0,
     this.openingIOwe = 0,
     this.notes,
+    this.archived = false,
   });
 
   final String id;
@@ -187,6 +198,31 @@ class Party {
   final Paise openingTheyOwe;
   final Paise openingIOwe;
   final String? notes;
+
+  /// Settled and no longer used: hidden from pickers and Dues, history kept.
+  final bool archived;
+
+  Party copyWith({
+    String? name,
+    PartyKind? kind,
+    String? linkedAccountId,
+    bool clearLinkedAccount = false,
+    Paise? openingTheyOwe,
+    Paise? openingIOwe,
+    String? notes,
+    bool? archived,
+  }) => Party(
+    id: id,
+    name: name ?? this.name,
+    kind: kind ?? this.kind,
+    linkedAccountId: clearLinkedAccount
+        ? null
+        : linkedAccountId ?? this.linkedAccountId,
+    openingTheyOwe: openingTheyOwe ?? this.openingTheyOwe,
+    openingIOwe: openingIOwe ?? this.openingIOwe,
+    notes: notes ?? this.notes,
+    archived: archived ?? this.archived,
+  );
 }
 
 /// Optional business details on a transaction (Phase 2 fills these in).

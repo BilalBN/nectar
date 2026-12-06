@@ -1,4 +1,6 @@
 import 'book.dart';
+import 'companies.dart';
+import 'statement/statement.dart';
 import 'model.dart';
 import 'validate.dart';
 
@@ -30,6 +32,7 @@ Map<String, Object?> accountToJson(Account a) => _clean({
   'limit': a.cardLimit,
   'statementDay': a.statementDay,
   'dueDay': a.dueDay,
+  'archived': a.archived ? true : null,
 });
 
 Account accountFromJson(Map<String, Object?> j) => Account(
@@ -44,6 +47,7 @@ Account accountFromJson(Map<String, Object?> j) => Account(
   cardLimit: j['limit'] as int?,
   statementDay: j['statementDay'] as int?,
   dueDay: j['dueDay'] as int?,
+  archived: (j['archived'] as bool?) ?? false,
 );
 
 Map<String, Object?> partyToJson(Party p) => _clean({
@@ -54,6 +58,7 @@ Map<String, Object?> partyToJson(Party p) => _clean({
   'openingTheyOwe': p.openingTheyOwe == 0 ? null : p.openingTheyOwe,
   'openingIOwe': p.openingIOwe == 0 ? null : p.openingIOwe,
   'notes': p.notes,
+  'archived': p.archived ? true : null,
 });
 
 Party partyFromJson(Map<String, Object?> j) => Party(
@@ -64,6 +69,7 @@ Party partyFromJson(Map<String, Object?> j) => Party(
   openingTheyOwe: (j['openingTheyOwe'] as int?) ?? 0,
   openingIOwe: (j['openingIOwe'] as int?) ?? 0,
   notes: j['notes'] as String?,
+  archived: (j['archived'] as bool?) ?? false,
 );
 
 Map<String, Object?> txnToJson(Txn t) => _clean({
@@ -161,6 +167,10 @@ Map<String, Object?> bookToJson(NectarBook b) => {
   'startDate': _d(b.startDate),
   'monthlyLimit': b.monthlyLimit,
   'entities': b.entities,
+  'companies': b.companies.isEmpty ? null : b.companies.toJson(),
+  'layouts': b.layouts.isEmpty
+      ? null
+      : [for (final l in b.layouts.values) l.toJson()],
   'categories': [
     for (final c in b.categories)
       _clean({'name': c.name, 'limit': c.monthlyLimit}),
@@ -209,6 +219,15 @@ NectarBook bookFromJson(Map<String, Object?> j) {
     startDate: _pd(j['startDate'] as String),
     monthlyLimit: j['monthlyLimit'] as int?,
     entities: [...?(j['entities'] as List?)?.cast<String>()],
+    companies: Companies.fromJson(
+      (j['companies'] as Map?)?.cast<String, Object?>(),
+    ),
+    layouts: {
+      for (final l in (j['layouts'] as List?) ?? const [])
+        (l as Map)['signature'] as String: StatementLayout.fromJson(
+          l.cast<String, Object?>(),
+        ),
+    },
     categories: [
       for (final c in list('categories'))
         Category(c['name'] as String, monthlyLimit: c['limit'] as int?),

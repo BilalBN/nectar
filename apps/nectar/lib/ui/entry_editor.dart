@@ -429,7 +429,13 @@ class _EntryEditorState extends State<EntryEditor> {
           side: BorderSide(
             color: d.type == t ? NColors.accent : const Color(0xFFD9D9D3),
           ),
-          onSelected: (_) => touch('type', () => d.type = t),
+          onSelected: (_) => touch('type', () {
+            d.type = t;
+            // "lent 500 neethu" read as an expense: the person was heard.
+            if (t.needsParty && d.partyId == null) {
+              d.partyId = d.mentionedPartyId;
+            }
+          }),
         ),
     ],
   );
@@ -474,7 +480,7 @@ class _EntryEditorState extends State<EntryEditor> {
       if (allowNone)
         const DropdownMenuItem(
           value: null,
-          child: Text('—', style: TextStyle(color: NColors.muted)),
+          child: Text('-', style: TextStyle(color: NColors.muted)),
         ),
       for (final e in options.entries)
         DropdownMenuItem(

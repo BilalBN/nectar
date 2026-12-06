@@ -314,7 +314,7 @@ Future<void> showRecoveryKey(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'This key unlocks your synced data. If you lose every device, you need it (plus a new setup code from the droplet) to get your book back. Nobody else has it — not the server, not me. Keep it in your password manager.',
+            'This key unlocks your synced data. If you lose every device, you need it (plus a new setup code from the droplet) to get your book back. Nobody else has it: not the server, not me. Keep it in your password manager.',
             style: TextStyle(fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 14),
@@ -385,7 +385,7 @@ Future<void> showJoinCode(BuildContext context, AppState state) async {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'Contains your encryption key — only show it to your own devices.',
+                    'Contains your encryption key. Only show it to your own devices.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: NColors.warn),
                   ),

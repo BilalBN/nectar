@@ -157,7 +157,7 @@ class SettingsPage extends StatelessWidget {
               ),
               row(
                 'Counting from',
-                '${fullDate(b.startDate)} — opening balances are as of this date.',
+                '${fullDate(b.startDate)}. Opening balances are as of this date.',
                 const SizedBox.shrink(),
               ),
             ],

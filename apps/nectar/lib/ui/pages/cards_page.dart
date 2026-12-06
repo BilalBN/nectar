@@ -320,7 +320,7 @@ class _CheckLine extends StatelessWidget {
         '${moneyExact(diff)} on the statement isn’t logged',
       ),
       _ => Chip2.info(
-        'You logged ${moneyExact(-diff)} more — maybe next cycle',
+        'You logged ${moneyExact(-diff)} more, maybe next cycle',
       ),
     };
   }
@@ -349,7 +349,7 @@ class _DateField extends StatelessWidget {
     },
     child: InputDecorator(
       decoration: InputDecoration(labelText: label),
-      child: Text(value == null ? '—' : fullDate(value!)),
+      child: Text(value == null ? '-' : fullDate(value!)),
     ),
   );
 }
