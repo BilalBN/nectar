@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the Nectar sync server next to Comb on this droplet.
-#   bash ~/nectar/deploy/droplet/setup.sh nectar.crypt4bits.com
+#   bash ~/nectar/deploy/droplet/setup.sh nectar.gridnovatech.in
 # Safe to run again (e.g. after a Comb update).
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -11,7 +11,7 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const defaultServer = 'https://nectar.crypt4bits.com';
+const defaultServer = 'https://nectar.gridnovatech.in';
 
 bool get canScan => Platform.isAndroid || Platform.isIOS;
 

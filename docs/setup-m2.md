@@ -29,21 +29,21 @@ In the repo on GitHub: **Settings → Secrets and variables → Actions → New 
 | `NECTAR_STOREPASSWORD` | the password from `password.txt` |
 | `NECTAR_KEYPASSWORD` | the same password |
 
-## 3. Subdomain (cPanel)
+## 3. Subdomain (Cloudflare DNS)
 
-cPanel → **Zone Editor** → crypt4bits.com → **Add Record**: type **A**, name **nectar**, address = the droplet's IP (the same as comb). Check with `ping -c 3 nectar.crypt4bits.com`.
+gridnovatech.in's DNS is on **Cloudflare** (BigRock only registers the name). In Cloudflare → gridnovatech.in → **DNS → Records → Add record**: type **A**, name **nectar**, IPv4 = the droplet's IP (the same as comb), **Proxy status: DNS only (grey cloud)**. Check with `dig +short nectar.gridnovatech.in`: it must print the droplet's IP, not Cloudflare addresses (104.x / 172.67.x).
 
 ## 4. Sync server on the droplet
 
 ```bash
 ssh root@<droplet-ip>
 git clone -b m2/android-sync https://github.com/BilalBN/nectar.git ~/nectar
-bash ~/nectar/deploy/droplet/setup.sh nectar.crypt4bits.com
+bash ~/nectar/deploy/droplet/setup.sh nectar.gridnovatech.in
 ```
 
-It builds the Nectar container, adds `nectar.crypt4bits.com` to Comb's Caddy (keeping the old Caddyfile as `Caddyfile.before-nectar`), sets a nightly backup at 02:45, waits for HTTPS, and prints a **setup code**. Comb keeps running throughout.
+It builds the Nectar container, adds `nectar.gridnovatech.in` to Comb's Caddy (keeping the old Caddyfile as `Caddyfile.before-nectar`), sets a nightly backup at 02:45, waits for HTTPS, and prints a **setup code**. Comb keeps running throughout.
 
-Open https://nectar.crypt4bits.com/v1/health: it should say `"status":"ok"`.
+Open https://nectar.gridnovatech.in/v1/health: it should say `"status":"ok"`.
 
 ## 5. Mac
 
@@ -52,7 +52,7 @@ Open https://nectar.crypt4bits.com/v1/health: it should say `"status":"ok"`.
    xattr -dr com.apple.quarantine /Applications/Nectar.app
    ```
 2. Open Nectar → **Import Personal Finance (.xlsx)** (Google Sheets → File → Download → .xlsx). Home should show ₹3,66,764 held.
-3. **Settings → Sync → Set up sync (first device)**: server `https://nectar.crypt4bits.com`, the setup code → **Connect**.
+3. **Settings → Sync → Set up sync (first device)**: server `https://nectar.gridnovatech.in`, the setup code → **Connect**.
 4. **Save the recovery key** it shows in your password manager. Without it, a lost set of devices means lost synced data.
 
 ## 6. Phone (Nothing Phone 2a)
@@ -86,6 +86,6 @@ cd ~/nectar && git checkout main && git pull && bash deploy/droplet/update.sh
 | --- | --- |
 | setup.sh: "No running Caddy container" | Comb isn't running: `cd ~/comb/deploy/droplet && docker compose up -d`, then run setup.sh again |
 | setup.sh: "isn't answering yet" | DNS not there yet; wait a few minutes and run it again |
-| A Comb update complains about the Caddyfile | Run `bash ~/nectar/deploy/droplet/setup.sh nectar.crypt4bits.com` again after the update |
+| A Comb update complains about the Caddyfile | Run `bash ~/nectar/deploy/droplet/setup.sh nectar.gridnovatech.in` again after the update |
 | Phone: "This server already has a synced book" | Use **Join from my Mac**, not Set up sync |
 | Lost every device | On the droplet `bash ~/nectar/deploy/droplet/new-setup-code.sh`; on a new device Set up sync, tick "I lost all my devices", enter the recovery key |

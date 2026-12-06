@@ -314,7 +314,7 @@ void main() {
 
     test('join codes and recovery keys round-trip', () {
       final code = JoinCode(
-        server: 'https://nectar.crypt4bits.com',
+        server: 'https://nectar.gridnovatech.in',
         invite: 'abc123',
         bookKey: key,
       );

@@ -28,7 +28,7 @@ class SyncApi implements SyncTransport {
 
   static const timeout = Duration(seconds: 25);
 
-  /// "nectar.crypt4bits.com" → "https://nectar.crypt4bits.com".
+  /// "nectar.gridnovatech.in" → "https://nectar.gridnovatech.in".
   static String normalizeServer(String s) {
     var t = s.trim();
     if (t.endsWith('/')) t = t.substring(0, t.length - 1);
