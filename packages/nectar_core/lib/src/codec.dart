@@ -1,4 +1,5 @@
 import 'book.dart';
+import 'business/codec.dart';
 import 'companies.dart';
 import 'statement/statement.dart';
 import 'model.dart';
@@ -204,6 +205,7 @@ Map<String, Object?> bookToJson(NectarBook b) => {
     for (final a in b.actuals.values)
       {'account': a.accountId, 'amount': a.amount, 'asOf': _d(a.asOf)},
   ],
+  'business': ?businessToJson(b.business),
 };
 
 NectarBook bookFromJson(Map<String, Object?> j) {
@@ -259,6 +261,9 @@ NectarBook bookFromJson(Map<String, Object?> j) {
           dueDate: s['due'] == null ? null : _pd(s['due'] as String),
         ),
     ],
+    business: businessFromJson(
+      (j['business'] as Map?)?.cast<String, Object?>(),
+    ),
     actuals: {
       for (final a in list('actuals'))
         a['account'] as String: ActualBalance(

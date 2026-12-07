@@ -1,3 +1,4 @@
+import 'business/model.dart';
 import 'companies.dart';
 import 'ids.dart';
 import 'import_personal_sheet.dart';
@@ -79,8 +80,10 @@ class NectarBook {
     Companies? companies,
     Map<String, StatementLayout>? layouts,
     List<String>? ownerNames,
+    BusinessBook? business,
   }) : ownerNames = ownerNames ?? [],
        companies = companies ?? Companies(),
+       business = business ?? BusinessBook(),
        layouts = layouts ?? {},
        accounts = accounts ?? [],
        parties = parties ?? [],
@@ -130,6 +133,8 @@ class NectarBook {
   /// Your name as banks write it ("Bilal Bin Nazar"), to recognise money
   /// moving between your own accounts in statements.
   final List<String> ownerNames;
+  /// Projects, vendors, client and vendor payments (the business side).
+  BusinessBook business;
 
   /// Companies offered for a new entry on [date]: a replaced name is hidden
   /// from its rename date on (old entries keep it).

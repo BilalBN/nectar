@@ -1,4 +1,5 @@
 import '../book.dart';
+import '../business/codec.dart';
 import '../codec.dart';
 import '../companies.dart';
 import '../statement/statement.dart';
@@ -138,6 +139,15 @@ class SyncedBook {
   );
   void putReview(ReviewItem r) => _record('review:${r.id}', _reviewToJson(r));
   void deleteReview(String id) => _record('review:$id', null);
+
+  /// Saves a business record (project, vendor, cost line, receipt...).
+  void putBiz(Object record) =>
+      _record(bizKeyOf(record), bizRecordToJson(record));
+  void deleteBiz(Object record) => _record(bizKeyOf(record), null);
+
+  /// GST-registered companies and expense categories.
+  void saveBizSettings() => _record('bmeta', bizMetaToJson(book.business));
+
   void setMeta({int? monthlyLimit, bool clearLimit = false}) {
     if (clearLimit) {
       book.monthlyLimit = null;
@@ -184,6 +194,14 @@ class SyncedBook {
     }
     for (final r in book.review) {
       put('review:${r.id}', _reviewToJson(r));
+    }
+    if (!book.business.isEmpty || book.business.gstRegistered.isNotEmpty) {
+      put('bmeta', bizMetaToJson(book.business));
+    }
+    for (final k in bizKinds) {
+      for (final (key, data) in k.entries(book.business)) {
+        put(key, data);
+      }
     }
     // Anything known before but not in the book now is deleted everywhere.
     for (final key in [...sync.stamps.keys]) {
@@ -294,6 +312,10 @@ class SyncedBook {
           (r) => r.id == id,
           data == null ? null : _reviewFromJson(id, data),
         );
+      case 'bmeta':
+        if (data != null) applyBizMeta(b.business, data);
+      case _ when bizKindFor(kind) != null:
+        bizKindFor(kind)!.apply(b.business, id, data);
       case 'meta':
         if (data != null) {
           b.startDate = _pd(data['startDate'] as String);

@@ -19,3 +19,7 @@ export 'src/companies.dart';
 export 'src/xlsx.dart';
 export 'src/statement/reconcile.dart';
 export 'src/statement/statement.dart';
+export 'src/business/model.dart';
+export 'src/business/figures.dart';
+export 'src/business/import_business_sheet.dart';
+export 'src/business/codec.dart';
