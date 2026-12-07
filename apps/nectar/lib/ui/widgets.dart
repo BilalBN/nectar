@@ -35,7 +35,8 @@ class Panel extends StatelessWidget {
   );
 }
 
-/// Label above a big number.
+/// Label above a big number. Always the same height, with or without a
+/// footnote, so a page doesn't jump about as numbers come and go.
 class StatTile extends StatelessWidget {
   const StatTile({
     super.key,
@@ -44,6 +45,7 @@ class StatTile extends StatelessWidget {
     this.footnote,
     this.warn = false,
     this.onTap,
+    this.action,
   });
 
   final String label;
@@ -52,33 +54,68 @@ class StatTile extends StatelessWidget {
   final bool warn;
   final VoidCallback? onTap;
 
+  /// A small button in the top corner (e.g. export a PDF).
+  final Widget? action;
+
+  static const height = 98.0;
+
   @override
   Widget build(BuildContext context) {
     final tile = Panel(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 10),
       color: warn ? NColors.warnTint : NColors.surface,
       borderColor: warn ? NColors.warnBorder : NColors.border,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              color: warn ? NColors.warn : NColors.muted,
+      child: SizedBox(
+        height: height - 22,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: warn ? NColors.warn : NColors.muted,
+                    ),
+                  ),
+                ),
+                if (action != null)
+                  SizedBox(height: 18, child: action)
+                else if (onTap != null)
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 16,
+                    color: NColors.muted,
+                  ),
+              ],
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: warn ? NColors.warn : NColors.ink,
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: warn ? NColors.warn : NColors.ink,
+                ),
+              ),
             ),
-          ),
-          if (footnote != null) ...[const SizedBox(height: 6), footnote!],
-        ],
+            const Spacer(),
+            DefaultTextStyle.merge(
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: NColors.muted),
+              child: footnote ?? const Text(' '),
+            ),
+          ],
+        ),
       ),
     );
     if (onTap == null) return tile;

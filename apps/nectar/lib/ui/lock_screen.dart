@@ -26,7 +26,14 @@ class _LockScreenState extends State<LockScreen> {
     if (asking) return;
     setState(() => asking = true);
     // No screen lock on the device: nothing to check against.
-    final ok = !await AppLock.available() || await AppLock.unlock();
+    widget.state.authenticating = true;
+    final bool ok;
+    try {
+      ok = !await AppLock.available() || await AppLock.unlock();
+    } finally {
+      widget.state.authenticating = false;
+      widget.state.authEnded = widget.state.clock();
+    }
     if (!mounted) return;
     setState(() => asking = false);
     if (ok) widget.state.unlock();

@@ -523,13 +523,60 @@ class AppState extends ChangeNotifier {
 
   Map<String, Object?> _prefs = {};
 
-  /// Ask for fingerprint or device PIN when the app starts. On by default
-  /// on phones.
-  bool get lockEnabled =>
-      (_prefs['lock'] as bool?) ?? (Platform.isAndroid || Platform.isIOS);
+  /// Ask for fingerprint, Touch ID or the device PIN. On by default.
+  bool get lockEnabled => (_prefs['lock'] as bool?) ?? true;
 
-  /// True until unlocked after a restart (or after Lock now).
+  /// What Home shows, in order (ids from homeItems). Per device.
+  List<String> get homeLayout {
+    final saved = (_prefs['home'] as List?)?.cast<String>();
+    return saved ??
+        const [
+          'money',
+          'cards',
+          'spend',
+          'owed',
+          'spentAll',
+          'income',
+          'claims',
+          'due',
+          'companies',
+          'spending',
+          'dueList',
+          'recent',
+        ];
+  }
+
+  /// Lock again after this many minutes away (0: as soon as you leave;
+  /// -1: only when Nectar starts).
+  int get lockAfterMinutes => (_prefs['lockAfter'] as int?) ?? 5;
+
+  /// True until unlocked after a restart, a time away, or Lock now.
   bool locked = false;
+
+  /// The fingerprint prompt itself sends the app to the background for a
+  /// moment; that mustn't lock it again.
+  bool authenticating = false;
+  DateTime? authEnded;
+
+  /// Just back from the fingerprint prompt (its resume arrives a moment
+  /// after it closes).
+  bool get _justAuthenticated =>
+      authenticating ||
+      (authEnded != null && clock().difference(authEnded!).inSeconds < 3);
+
+  /// Covered while in the app switcher, so balances don't show there.
+  bool covered = false;
+  DateTime? _leftAt;
+
+  /// Call when the app goes to the background.
+  void left({bool cover = false}) {
+    if (_justAuthenticated) return;
+    _leftAt ??= clock();
+    if (cover && lockEnabled && !covered) {
+      covered = true;
+      notifyListeners();
+    }
+  }
 
   Future<void> setPref(String key, Object? value) async {
     _prefs[key] = value;
@@ -585,6 +632,20 @@ class AppState extends ChangeNotifier {
 
   /// Call when the app comes back to the front.
   void resumed() {
+    final away = _leftAt;
+    _leftAt = null;
+    var changed = covered;
+    covered = false;
+    if (!_justAuthenticated &&
+        lockEnabled &&
+        away != null &&
+        lockAfterMinutes >= 0 &&
+        clock().difference(away).inSeconds >= lockAfterMinutes * 60 &&
+        book != null) {
+      locked = true;
+      changed = true;
+    }
+    if (changed) notifyListeners();
     if (isSyncSetUp) unawaited(syncNow());
   }
 

@@ -9,6 +9,7 @@ import '../format.dart';
 import '../sync_panel.dart';
 import '../../platform/voice.dart';
 import '../theme.dart';
+import 'home_page.dart';
 import '../widgets.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -57,20 +58,66 @@ class SettingsPage extends StatelessWidget {
         SyncPanel(state: state),
         const SizedBox(height: 16),
         Panel(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Home', style: TextStyle(fontWeight: FontWeight.w600)),
+                    SizedBox(height: 2),
+                    Text(
+                      'Choose which numbers and panels Home shows, and their order.',
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              OutlinedButton(
+                key: const Key('settingsHome'),
+                onPressed: () => showHomeLayoutEditor(context, state),
+                child: const Text('Customise'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Panel(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SectionTitle('This device'),
               row(
-                'Lock when Nectar starts',
-                'Asks for your fingerprint or phone PIN after a restart, not every time you open it.',
+                'Lock Nectar',
+                'Asks for your fingerprint, Touch ID or device PIN. While locked, '
+                    'and in the app switcher, your numbers are hidden.',
                 Switch(
                   key: const Key('lockSwitch'),
                   value: state.lockEnabled,
                   onChanged: (v) => state.setPref('lock', v),
                 ),
               ),
+              if (state.lockEnabled)
+                row(
+                  'Lock again after',
+                  'Time away from Nectar before it asks again.',
+                  DropdownButton<int>(
+                    key: const Key('lockAfter'),
+                    value: state.lockAfterMinutes,
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(value: 0, child: Text('Right away')),
+                      DropdownMenuItem(value: 1, child: Text('1 minute')),
+                      DropdownMenuItem(value: 5, child: Text('5 minutes')),
+                      DropdownMenuItem(value: 15, child: Text('15 minutes')),
+                      DropdownMenuItem(value: 60, child: Text('1 hour')),
+                      DropdownMenuItem(value: -1, child: Text('Only at start')),
+                    ],
+                    onChanged: (v) => state.setPref('lockAfter', v),
+                  ),
+                ),
               if (voiceSupported)
                 row(
                   'Voice',

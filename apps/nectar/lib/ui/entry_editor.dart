@@ -275,22 +275,37 @@ class _EntryEditorState extends State<EntryEditor> {
                           }),
                         ),
                       ),
-                      if (showClaim) ...[
+                    ],
+                  ),
+                  if (showClaim) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        const Text(
+                          'Claim back',
+                          style: TextStyle(fontSize: 13, color: NColors.muted),
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: _dropdown<Claim>(
-                            'claim',
-                            'Claim back',
-                            d.claim,
-                            {for (final c in Claim.values) c: c.label},
-                            (v) =>
-                                touch('claim', () => d.claim = v ?? Claim.none),
-                            allowNone: false,
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final c in Claim.values)
+                                ChoiceChip(
+                                  key: Key('claim-${c.name}'),
+                                  label: Text(c.label),
+                                  selected: d.claim == c,
+                                  visualDensity: VisualDensity.compact,
+                                  onSelected: (_) =>
+                                      touch('claim', () => d.claim = c),
+                                ),
+                            ],
                           ),
                         ),
                       ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
                 if (showParty) ...[
                   const SizedBox(height: 12),

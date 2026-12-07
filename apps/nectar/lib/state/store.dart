@@ -139,7 +139,8 @@ class MemoryStore implements BookStore {
   @override
   String get location => 'memory';
 
-  Map<String, Object?> prefs = {};
+  /// Tests start unlocked; a real device locks by default.
+  Map<String, Object?> prefs = {'lock': false};
 
   @override
   Future<Map<String, Object?>> loadPrefs() async => {...prefs};

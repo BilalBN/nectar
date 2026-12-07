@@ -2,12 +2,42 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../../state/app_state.dart';
+import '../../platform/claims_pdf.dart';
 import '../entry_editor.dart';
+import '../form_sheet.dart';
 import '../format.dart';
 import '../spending.dart';
 import '../theme.dart';
 import '../txn_row.dart';
 import '../widgets.dart';
+
+/// Everything Home can show. You choose which, and in what order, in
+/// Settings (or the Customise button on Home). Saved on this device.
+const homeItems = <(String, String)>[
+  ('money', 'Money held'),
+  ('cards', 'Card outstanding'),
+  ('spend', 'Personal spend this month'),
+  ('owed', 'Others owe me'),
+  ('spentAll', 'Spent this month, everything'),
+  ('income', 'Came in this month'),
+  ('claims', 'Claims to come back, with PDF'),
+  ('due', 'Due soon, total'),
+  ('companies', 'Company spend this month'),
+  ('spending', 'Spending by category (chart)'),
+  ('dueList', 'Due in the next 10 days (list)'),
+  ('recent', 'Recent entries'),
+];
+
+const _tileIds = {
+  'money',
+  'cards',
+  'spend',
+  'owed',
+  'spentAll',
+  'income',
+  'claims',
+  'due',
+};
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key, required this.state});
@@ -43,6 +73,217 @@ class HomePage extends StatelessWidget {
     );
     final toComeBack = claims.fold<Paise>(0, (t, g) => t + g.outstanding);
     final dueTotal = due.fold<Paise>(0, (t, d) => t + d.amount);
+    const small = TextStyle(fontSize: 12, color: NColors.muted);
+
+    Widget? tile(String id) => switch (id) {
+      'money' => StatTile(
+        label: 'Money held',
+        value: money(l.moneyHeld),
+        footnote: Text(
+          '${book.accounts.where((a) => !a.isCard && !a.archived).length} '
+          'banks, wallets, cash',
+        ),
+        onTap: () => state.go(Section.accounts),
+      ),
+      'cards' => StatTile(
+        label: 'Card outstanding',
+        value: money(l.cardOutstanding),
+        footnote: Text(
+          '${book.accounts.where((a) => a.isCard && !a.archived).length} cards',
+        ),
+        onTap: () => state.go(Section.cards),
+      ),
+      'spend' => StatTile(
+        label: 'Personal spend',
+        value: money(month.personalSpend),
+        footnote: limit == null || limit == 0
+            ? const Text('No monthly limit set')
+            : SizedBox(
+                height: 14,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: LimitBar(fraction: month.personalSpend / limit),
+                    ),
+                    const SizedBox(width: 8),
+                    Text('of ${moneyShort(limit)}', style: small),
+                  ],
+                ),
+              ),
+        onTap: () => state.go(Section.categories),
+      ),
+      'owed' => StatTile(
+        label: 'Others owe me',
+        value: money(l.othersOweMe),
+        footnote: Text('I owe ${money(l.iOweOthers)}'),
+        onTap: () => state.go(Section.dues),
+      ),
+      'spentAll' => StatTile(
+        label: 'Spent, everything',
+        value: money(spentNow),
+        footnote: Text('Last month ${money(spentLast)}'),
+        onTap: () => state.go(Section.categories),
+      ),
+      'income' => StatTile(
+        label: 'Came in',
+        value: money(month.income),
+        footnote: Text(
+          month.invested > 0
+              ? 'Invested ${money(month.invested)}'
+              : 'Nothing invested yet',
+        ),
+        onTap: () => state.go(Section.ledger),
+      ),
+      'claims' => StatTile(
+        key: const Key('claimsTile'),
+        label: 'Claims due back',
+        value: money(toComeBack),
+        footnote: Text(
+          claims.isEmpty
+              ? 'Nothing to claim'
+              : claims
+                    .take(3)
+                    .map((g) => '${g.heading} ${moneyShort(g.outstanding)}')
+                    .join(' · '),
+        ),
+        onTap: () => state.go(Section.claims),
+        action: claims.isEmpty
+            ? null
+            : IconButton(
+                key: const Key('homeClaimsPdf'),
+                tooltip: 'Export claims as PDF',
+                padding: EdgeInsets.zero,
+                iconSize: 18,
+                constraints: const BoxConstraints(),
+                icon: const Icon(
+                  Icons.picture_as_pdf_outlined,
+                  color: NColors.accent,
+                ),
+                onPressed: () => exportClaimsPdf(
+                  context,
+                  groups: claims,
+                  title: 'Claims',
+                  period: 'All dates',
+                ),
+              ),
+      ),
+      'due' => StatTile(
+        label: 'Due in 10 days',
+        value: money(dueTotal),
+        warn: due.any((d) => d.date.difference(today).inDays <= 4),
+        footnote: Text(
+          '${due.length} ${due.length == 1 ? 'payment' : 'payments'}',
+        ),
+      ),
+      _ => null,
+    };
+
+    Widget? panel(String id) => switch (id) {
+      'companies' => Panel(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(
+          children: [
+            const Text('Company spend this month', style: small),
+            const SizedBox(width: 12),
+            Expanded(
+              child: month.entitySpend.isEmpty
+                  ? const Text('None yet', style: small)
+                  : Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final e in month.entitySpend.entries)
+                          Chip2(
+                            '${e.key} ${money(e.value)}',
+                            fg: entityColors(e.key).$1,
+                            bg: entityColors(e.key).$2,
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      'spending' => SpendingPanel(state: state),
+      'dueList' => _DueSoon(state: state, items: due, today: today),
+      'recent' => Panel(
+        padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 160),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SectionTitle(
+                  'Recent',
+                  trailing: TextButton(
+                    onPressed: () => state.go(Section.ledger),
+                    child: const Text('Open ledger'),
+                  ),
+                ),
+              ),
+              if (recent.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: EmptyNote(
+                    'Nothing logged yet. Type a payment in the box above.',
+                  ),
+                ),
+              for (final t in recent.take(8))
+                TxnRow(
+                  txn: t,
+                  book: book,
+                  onTap: () {
+                    state.select(t.id);
+                    state.go(Section.ledger);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+      _ => null,
+    };
+
+    final shown = state.homeLayout;
+    final tiles = [
+      for (final id in shown)
+        if (_tileIds.contains(id)) ?tile(id),
+    ];
+    final panels = [
+      for (final id in shown)
+        if (!_tileIds.contains(id)) id,
+    ];
+
+    // Due list and Recent sit side by side on a wide screen when they
+    // follow each other.
+    final body = <Widget>[];
+    for (var i = 0; i < panels.length; i++) {
+      final id = panels[i];
+      final next = i + 1 < panels.length ? panels[i + 1] : null;
+      final pair = {id, next};
+      if (pair.containsAll({'dueList', 'recent'})) {
+        final a = panel(id)!, b = panel(next!)!;
+        body.add(
+          LayoutBuilder(
+            builder: (context, c) => c.maxWidth < 860
+                ? Column(children: [a, const SizedBox(height: 16), b])
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: id == 'dueList' ? 2 : 3, child: a),
+                      const SizedBox(width: 16),
+                      Expanded(flex: id == 'dueList' ? 3 : 2, child: b),
+                    ],
+                  ),
+          ),
+        );
+        i++;
+      } else if (panel(id) case final w?) {
+        body.add(w);
+      }
+    }
 
     return ListView(
       padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
@@ -50,6 +291,14 @@ class HomePage extends StatelessWidget {
         PageHeader(
           monthTitle(today.year, today.month),
           subtitle: dayDate(today),
+          actions: [
+            TextButton.icon(
+              key: const Key('customiseHome'),
+              onPressed: () => showHomeLayoutEditor(context, state),
+              icon: const Icon(Icons.tune, size: 18),
+              label: const Text('Customise'),
+            ),
+          ],
         ),
         if (book.review.isNotEmpty) ...[
           Panel(
@@ -75,172 +324,104 @@ class HomePage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
         ],
-        LayoutBuilder(
-          builder: (context, c) {
-            final cols = c.maxWidth > 900 ? 4 : 2;
-            final tiles = [
-              StatTile(
-                label: 'Money held · banks, wallets, cash',
-                value: money(l.moneyHeld),
-                onTap: () => state.go(Section.accounts),
-              ),
-              StatTile(
-                label: 'Card outstanding',
-                value: money(l.cardOutstanding),
-                onTap: () => state.go(Section.cards),
-              ),
-              StatTile(
-                label: limit == null
-                    ? 'Personal spend'
-                    : 'Personal spend · limit ${money(limit)}',
-                value: money(month.personalSpend),
-                footnote: limit == null || limit == 0
-                    ? null
-                    : LimitBar(fraction: month.personalSpend / limit),
-              ),
-              StatTile(
-                label: 'Others owe me',
-                value: moneyShort(l.othersOweMe),
-                footnote: Text(
-                  'I owe ${moneyShort(l.iOweOthers)}',
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
-                ),
-                onTap: () => state.go(Section.dues),
-              ),
-            ];
-            tiles.addAll([
-              StatTile(
-                label: 'Spent this month · all',
-                value: money(spentNow),
-                footnote: Text(
-                  'Last month ${money(spentLast)}',
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
-                ),
-              ),
-              StatTile(
-                label: 'Came in this month',
-                value: money(month.income),
-                footnote: month.invested > 0
-                    ? Text(
-                        'Invested ${money(month.invested)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: NColors.muted,
-                        ),
-                      )
-                    : null,
-              ),
-              StatTile(
-                key: const Key('claimsTile'),
-                label: 'Claims to come back',
-                value: money(toComeBack),
-                footnote: Text(
-                  claims.isEmpty
-                      ? 'Nothing to claim'
-                      : claims
-                            .take(3)
-                            .map(
-                              (g) =>
-                                  '${g.heading} ${moneyShort(g.outstanding)}',
-                            )
-                            .join(' · '),
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
-                ),
-                onTap: () => state.go(Section.claims),
-              ),
-              StatTile(
-                label: 'Due soon · next 10 days',
-                value: money(dueTotal),
-                warn: due.any((d) => d.date.difference(today).inDays <= 4),
-                footnote: Text(
-                  '${due.length} ${due.length == 1 ? 'payment' : 'payments'}',
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
-                ),
-              ),
-            ]);
-            const gap = 12.0;
-            final w = (c.maxWidth - gap * (cols - 1)) / cols;
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [for (final t in tiles) SizedBox(width: w, child: t)],
-            );
-          },
-        ),
-        if (month.entitySpend.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+        if (tiles.isNotEmpty)
+          LayoutBuilder(
+            builder: (context, c) {
+              final cols = c.maxWidth > 900 ? 4 : 2;
+              const gap = 12.0;
+              final w = (c.maxWidth - gap * (cols - 1)) / cols;
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [for (final t in tiles) SizedBox(width: w, child: t)],
+              );
+            },
+          ),
+        for (final w in body) ...[const SizedBox(height: 16), w],
+      ],
+    );
+  }
+}
+
+/// Pick what Home shows and drag to order it.
+Future<void> showHomeLayoutEditor(BuildContext context, AppState state) =>
+    showFormSheet(context, _HomeLayoutEditor(state: state));
+
+class _HomeLayoutEditor extends StatefulWidget {
+  const _HomeLayoutEditor({required this.state});
+  final AppState state;
+  @override
+  State<_HomeLayoutEditor> createState() => _HomeLayoutEditorState();
+}
+
+class _HomeLayoutEditorState extends State<_HomeLayoutEditor> {
+  late final order = [
+    ...widget.state.homeLayout,
+    for (final (id, _) in homeItems)
+      if (!widget.state.homeLayout.contains(id)) id,
+  ];
+  late final on = {...widget.state.homeLayout};
+
+  @override
+  Widget build(BuildContext context) {
+    final names = {for (final (id, n) in homeItems) id: n};
+    return FormSheet(
+      title: 'What Home shows',
+      subtitle:
+          'Numbers first, then the panels. Drag to reorder. '
+          'Saved on this device.',
+      fields: [
+        SizedBox(
+          height: 56.0 * order.length,
+          child: ReorderableListView(
+            buildDefaultDragHandles: false,
+            physics: const NeverScrollableScrollPhysics(),
+            onReorderItem: (a, b) =>
+                setState(() => order.insert(b, order.removeAt(a))),
             children: [
-              const Text(
-                'Company spend this month',
-                style: TextStyle(fontSize: 12, color: NColors.muted),
-              ),
-              for (final e in month.entitySpend.entries)
-                Chip2(
-                  '${e.key} ${money(e.value)}',
-                  fg: entityColors(e.key).$1,
-                  bg: entityColors(e.key).$2,
+              for (var i = 0; i < order.length; i++)
+                ListTile(
+                  key: ValueKey(order[i]),
+                  contentPadding: EdgeInsets.zero,
+                  leading: ReorderableDragStartListener(
+                    index: i,
+                    child: const Icon(Icons.drag_indicator),
+                  ),
+                  title: Text(names[order[i]] ?? order[i]),
+                  subtitle: Text(
+                    _tileIds.contains(order[i]) ? 'Number' : 'Panel',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: Switch(
+                    key: Key('home-${order[i]}'),
+                    value: on.contains(order[i]),
+                    onChanged: (v) => setState(
+                      () => v ? on.add(order[i]) : on.remove(order[i]),
+                    ),
+                  ),
                 ),
             ],
           ),
-        ],
-        const SizedBox(height: 20),
-        SpendingPanel(state: state),
-        const SizedBox(height: 20),
-        LayoutBuilder(
-          builder: (context, c) {
-            final dueCard = _DueSoon(state: state, items: due, today: today);
-            final recentCard = Panel(
-              padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SectionTitle(
-                      'Recent',
-                      trailing: TextButton(
-                        onPressed: () => state.go(Section.ledger),
-                        child: const Text('Open ledger'),
-                      ),
-                    ),
-                  ),
-                  if (recent.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: EmptyNote(
-                        'Nothing logged yet. Type a payment in the box above.',
-                      ),
-                    ),
-                  for (final t in recent.take(8))
-                    TxnRow(
-                      txn: t,
-                      book: book,
-                      onTap: () {
-                        state.select(t.id);
-                        state.go(Section.ledger);
-                      },
-                    ),
-                ],
-              ),
-            );
-            if (c.maxWidth < 860) {
-              return Column(
-                children: [dueCard, const SizedBox(height: 16), recentCard],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 2, child: dueCard),
-                const SizedBox(width: 16),
-                Expanded(flex: 3, child: recentCard),
-              ],
-            );
+        ),
+      ],
+      actions: [
+        TextButton(
+          onPressed: () async {
+            await widget.state.setPref('home', null);
+            if (context.mounted) Navigator.of(context).pop();
           },
+          child: const Text('Back to default'),
+        ),
+        FilledButton(
+          key: const Key('saveHome'),
+          onPressed: () async {
+            await widget.state.setPref('home', [
+              for (final id in order)
+                if (on.contains(id)) id,
+            ]);
+            if (context.mounted) Navigator.of(context).pop();
+          },
+          child: const Text('Save'),
         ),
       ],
     );

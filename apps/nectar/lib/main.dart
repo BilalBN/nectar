@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -15,8 +16,15 @@ import 'ui/widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState(await FileStore.open(), deviceName: thisDeviceName());
-  // Sync as soon as the app comes back to the front.
-  AppLifecycleListener(onResume: state.resumed);
+  // Sync as soon as the app comes back to the front, and lock after a
+  // while away. Phones cover the screen in the app switcher.
+  final phone = Platform.isAndroid || Platform.isIOS;
+  AppLifecycleListener(
+    onResume: state.resumed,
+    onShow: state.resumed,
+    onInactive: phone ? () => state.left(cover: true) : null,
+    onHide: () => state.left(cover: phone),
+  );
   // Keep the home-screen widget's numbers fresh (at most once a second).
   Timer? widgetTimer;
   state.addListener(() {
@@ -62,11 +70,25 @@ class NectarApp extends StatelessWidget {
           );
         }
         if (state.locked) return LockScreen(state: state);
+        if (state.covered) return const _Cover();
         if (state.book == null) return Welcome(state: state);
         return isNarrow(context)
             ? PhoneShell(state: state)
             : Shell(state: state);
       },
+    ),
+  );
+}
+
+/// What the app switcher shows instead of your numbers.
+class _Cover extends StatelessWidget {
+  const _Cover();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: NColors.ground,
+    body: Center(
+      child: Icon(Icons.lock_outline, size: 40, color: NColors.accent),
     ),
   );
 }
