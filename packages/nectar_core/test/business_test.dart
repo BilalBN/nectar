@@ -369,4 +369,101 @@ void main() {
     expect(mac.book.business.projects.first.status, ProjectStatus.completed);
     expect(mac.book.business.expenses, isEmpty);
   });
+
+  group('links with the personal ledger', () {
+    NectarBook setUp0() {
+      final book = NectarBook(
+        startDate: DateTime.utc(2026, 9, 1),
+        accounts: [
+          Account(id: 'acc-hdfc', name: 'HDFC Bank', kind: AccountKind.bank),
+          Account(
+            id: 'acc-card',
+            name: 'HDFC Rupay',
+            kind: AccountKind.creditCard,
+          ),
+        ],
+      );
+      book.business = BusinessSheetImport.fromXlsx(sampleSheet()).book;
+      return book;
+    }
+
+    test('suggests which business account is which ledger account', () {
+      final book = setUp0();
+      final links = suggestAccountLinks(book);
+      expect(links, {'bacc-bilal-hdfc': 'acc-hdfc'});
+    });
+
+    test('matches, near-misses, gaps and lone ledger entries', () {
+      final book = setUp0();
+      final b = book.business;
+      b.accounts[1] = b.accounts[1].copyWith(ledgerAccountId: 'acc-hdfc');
+      // Pay the vendor from HDFC too, and once more later.
+      b.payments.add(
+        VendorPayment(
+          id: 'vp2',
+          projectId: 'proj-p-1',
+          date: DateTime.utc(2026, 10, 20),
+          vendorId: 'vendor-studio',
+          lineId: b.lines.first.id,
+          base: r(10000),
+          accountId: 'bacc-bilal-hdfc',
+        ),
+      );
+      b.payments.add(
+        VendorPayment(
+          id: 'vp3',
+          projectId: 'proj-p-1',
+          date: DateTime.utc(2026, 11, 20),
+          vendorId: 'vendor-studio',
+          base: r(5000),
+          accountId: 'bacc-bilal-hdfc',
+        ),
+      );
+      Txn t(String id, int day, int month, num amount, String what) => Txn(
+        id: id,
+        date: DateTime.utc(2026, month, day),
+        type: TxnType.expense,
+        amount: r(amount),
+        accountId: 'acc-hdfc',
+        description: what,
+        category: 'Client or Vendor Payment',
+      );
+      book.txns.addAll([
+        t('taxi', 4, 10, 1000, 'Taxi to site'),
+        t('studio', 21, 10, 8000, 'Studio advance'),
+        t('other', 1, 12, 2500, 'Studio extra'),
+      ]);
+      final s = suggestLinks(book);
+      LinkSuggestion of(LinkKind k) => s.firstWhere((x) => x.kind == k);
+      expect(of(LinkKind.match).txn!.id, 'taxi');
+      expect(of(LinkKind.amountDiffers).txn!.id, 'studio');
+      expect(of(LinkKind.amountDiffers).difference, r(-2000));
+      final missing = of(LinkKind.missing);
+      expect(missing.proposed!.amount, r(5000));
+      expect(missing.proposed!.entity, 'Antcep');
+      expect(missing.proposed!.claim, Claim.toClaim);
+      expect(of(LinkKind.onlyInLedger).txn!.id, 'other');
+
+      // Approving the match links it; it then shows as linked.
+      final m = of(LinkKind.match).movement!;
+      final linked = m.linkedTo(['taxi']) as ProjectExpense;
+      b.expenses[0] = linked;
+      expect(
+        suggestLinks(book).where((x) => x.kind == LinkKind.linked),
+        hasLength(1),
+      );
+      // A later change to the ledger amount shows as drifted.
+      book.txns[0] = book.txns[0].copyWith(amount: r(900));
+      expect(
+        suggestLinks(book).where((x) => x.kind == LinkKind.drifted),
+        hasLength(1),
+      );
+      // Dismissed suggestions stay away.
+      b.ignoredLinks.add('txn:other');
+      expect(
+        suggestLinks(book).where((x) => x.kind == LinkKind.onlyInLedger),
+        isEmpty,
+      );
+    });
+  });
 }

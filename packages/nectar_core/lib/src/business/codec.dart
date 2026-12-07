@@ -266,12 +266,16 @@ BizDocument bizDocFromJson(Map<String, Object?> j) => BizDocument(
 Map<String, Object?> bizMetaToJson(BusinessBook b) => {
   'gstRegistered': [...b.gstRegistered],
   'expenseCategories': [...b.expenseCategories],
+  if (b.ignoredLinks.isNotEmpty) 'ignoredLinks': [...b.ignoredLinks],
 };
 
 void applyBizMeta(BusinessBook b, Map<String, Object?> j) {
   b.gstRegistered
     ..clear()
     ..addAll(_ids(j['gstRegistered']));
+  b.ignoredLinks
+    ..clear()
+    ..addAll(_ids(j['ignoredLinks']));
   final cats = _ids(j['expenseCategories']);
   if (cats.isNotEmpty) {
     b.expenseCategories

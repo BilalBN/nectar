@@ -518,7 +518,9 @@ class BusinessBook {
     List<BizDocument>? documents,
     Set<String>? gstRegistered,
     List<String>? expenseCategories,
-  }) : projects = projects ?? [],
+    Set<String>? ignoredLinks,
+  }) : ignoredLinks = ignoredLinks ?? {},
+       projects = projects ?? [],
        vendors = vendors ?? [],
        lines = lines ?? [],
        accounts = accounts ?? [],
@@ -544,6 +546,10 @@ class BusinessBook {
   /// input credit. For the others it's a real cost.
   final Set<String> gstRegistered;
   final List<String> expenseCategories;
+
+  /// Ledger-link suggestions you dismissed (business keys or txn ids), so
+  /// they don't keep coming back.
+  final Set<String> ignoredLinks;
 
   bool get isEmpty => projects.isEmpty && vendors.isEmpty && accounts.isEmpty;
 
