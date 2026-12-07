@@ -164,4 +164,38 @@ void main() {
     expect(find.text('Moved here'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('phone: the quick-add box and forms stay above the keyboard', (
+    tester,
+  ) async {
+    final (state, _) = await startApp(
+      tester,
+      book: sampleBook(),
+      size: const Size(390, 844),
+    );
+    expect(find.byType(NavigationBar), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    // The tab bar steps aside; the box sits right above the keyboard.
+    expect(find.byType(NavigationBar), findsNothing);
+    final box = tester.getRect(find.byKey(const Key('phoneQuickAdd')));
+    expect(box.bottom, lessThanOrEqualTo(844 - 300));
+
+    // A full-screen form: its Save button too.
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('addButton')));
+    await tester.pumpAndSettle();
+    final entry = find.text('Fill in the form');
+    if (entry.evaluate().isNotEmpty) {
+      await tester.tap(entry.first);
+      await tester.pumpAndSettle();
+    }
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    final save = find.byType(FilledButton).last;
+    expect(tester.getRect(save).bottom, lessThanOrEqualTo(844 - 300));
+    expect(state.locked, isFalse);
+  });
 }

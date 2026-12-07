@@ -270,8 +270,12 @@ class _CardPanel extends StatelessWidget {
           style: TextStyle(fontSize: 12, color: NColors.muted),
         ),
         Text(
-          moneyExact(owed),
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          owed < 0 ? '${moneyExact(-owed)} in credit' : moneyExact(owed),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: owedColor(owed),
+          ),
         ),
       ],
     );

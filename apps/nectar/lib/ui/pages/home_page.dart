@@ -48,6 +48,7 @@ class HomePage extends StatelessWidget {
     final book = state.book!;
     final l = state.ledger;
     final today = state.today;
+    final narrow = isNarrow(context);
     final month = l.month(today.year, today.month);
     final due = book.dueSoon(today, days: 10);
     // Newest first; same-day entries: the one added last shows first.
@@ -75,8 +76,8 @@ class HomePage extends StatelessWidget {
     final dueTotal = due.fold<Paise>(0, (t, d) => t + d.amount);
     const small = TextStyle(fontSize: 12, color: NColors.muted);
 
-    Widget? tile(String id) => switch (id) {
-      'money' => StatTile(
+    _Num? tile(String id) => switch (id) {
+      'money' => _Num(
         label: 'Money held',
         value: money(l.moneyHeld),
         footnote: Text(
@@ -85,7 +86,7 @@ class HomePage extends StatelessWidget {
         ),
         onTap: () => state.go(Section.accounts),
       ),
-      'cards' => StatTile(
+      'cards' => _Num(
         label: 'Card outstanding',
         value: money(l.cardOutstanding),
         footnote: Text(
@@ -93,7 +94,7 @@ class HomePage extends StatelessWidget {
         ),
         onTap: () => state.go(Section.cards),
       ),
-      'spend' => StatTile(
+      'spend' => _Num(
         label: 'Personal spend',
         value: money(month.personalSpend),
         footnote: limit == null || limit == 0
@@ -112,19 +113,19 @@ class HomePage extends StatelessWidget {
               ),
         onTap: () => state.go(Section.categories),
       ),
-      'owed' => StatTile(
+      'owed' => _Num(
         label: 'Others owe me',
         value: money(l.othersOweMe),
         footnote: Text('I owe ${money(l.iOweOthers)}'),
         onTap: () => state.go(Section.dues),
       ),
-      'spentAll' => StatTile(
+      'spentAll' => _Num(
         label: 'Spent, everything',
         value: money(spentNow),
         footnote: Text('Last month ${money(spentLast)}'),
         onTap: () => state.go(Section.categories),
       ),
-      'income' => StatTile(
+      'income' => _Num(
         label: 'Came in',
         value: money(month.income),
         footnote: Text(
@@ -134,7 +135,7 @@ class HomePage extends StatelessWidget {
         ),
         onTap: () => state.go(Section.ledger),
       ),
-      'claims' => StatTile(
+      'claims' => _Num(
         key: const Key('claimsTile'),
         label: 'Claims due back',
         value: money(toComeBack),
@@ -167,7 +168,7 @@ class HomePage extends StatelessWidget {
                 ),
               ),
       ),
-      'due' => StatTile(
+      'due' => _Num(
         label: 'Due in 10 days',
         value: money(dueTotal),
         warn: due.any((d) => d.date.difference(today).inDays <= 4),
@@ -181,27 +182,36 @@ class HomePage extends StatelessWidget {
     Widget? panel(String id) => switch (id) {
       'companies' => Panel(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Row(
-          children: [
-            const Text('Company spend this month', style: small),
-            const SizedBox(width: 12),
-            Expanded(
-              child: month.entitySpend.isEmpty
-                  ? const Text('None yet', style: small)
-                  : Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final e in month.entitySpend.entries)
-                          Chip2(
-                            '${e.key} ${money(e.value)}',
-                            fg: entityColors(e.key).$1,
-                            bg: entityColors(e.key).$2,
-                          ),
-                      ],
-                    ),
-            ),
-          ],
+        child: Builder(
+          builder: (context) {
+            final chips = month.entitySpend.isEmpty
+                ? const Text('None yet', style: small)
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final e in month.entitySpend.entries)
+                        Chip2(
+                          '${e.key} ${money(e.value)}',
+                          fg: entityColors(e.key).$1,
+                          bg: entityColors(e.key).$2,
+                        ),
+                    ],
+                  );
+            const label = Text('Company spend this month', style: small);
+            return narrow
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [label, const SizedBox(height: 8), chips],
+                  )
+                : Row(
+                    children: [
+                      label,
+                      const SizedBox(width: 12),
+                      Expanded(child: chips),
+                    ],
+                  );
+          },
         ),
       ),
       'spending' => SpendingPanel(state: state),
@@ -247,10 +257,11 @@ class HomePage extends StatelessWidget {
     };
 
     final shown = state.homeLayout;
-    final tiles = [
+    final nums = [
       for (final id in shown)
         if (_tileIds.contains(id)) ?tile(id),
     ];
+
     final panels = [
       for (final id in shown)
         if (!_tileIds.contains(id)) id,
@@ -292,12 +303,20 @@ class HomePage extends StatelessWidget {
           monthTitle(today.year, today.month),
           subtitle: dayDate(today),
           actions: [
-            TextButton.icon(
-              key: const Key('customiseHome'),
-              onPressed: () => showHomeLayoutEditor(context, state),
-              icon: const Icon(Icons.tune, size: 18),
-              label: const Text('Customise'),
-            ),
+            if (narrow)
+              IconButton(
+                key: const Key('customiseHome'),
+                tooltip: 'Customise Home',
+                onPressed: () => showHomeLayoutEditor(context, state),
+                icon: const Icon(Icons.tune, color: NColors.accent),
+              )
+            else
+              TextButton.icon(
+                key: const Key('customiseHome'),
+                onPressed: () => showHomeLayoutEditor(context, state),
+                icon: const Icon(Icons.tune, size: 18),
+                label: const Text('Customise'),
+              ),
           ],
         ),
         if (book.review.isNotEmpty) ...[
@@ -324,7 +343,7 @@ class HomePage extends StatelessWidget {
           ),
           const SizedBox(height: 16),
         ],
-        if (tiles.isNotEmpty)
+        if (nums.isNotEmpty && !narrow)
           LayoutBuilder(
             builder: (context, c) {
               final cols = c.maxWidth > 900 ? 4 : 2;
@@ -333,14 +352,129 @@ class HomePage extends StatelessWidget {
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
-                children: [for (final t in tiles) SizedBox(width: w, child: t)],
+                children: [
+                  for (final n in nums) SizedBox(width: w, child: n.tile()),
+                ],
               );
             },
           ),
+        // On a phone: the first two as big numbers, the rest as one list
+        // that's quick to scan with a thumb.
+        if (nums.isNotEmpty && narrow) ...[
+          Row(
+            children: [
+              for (var i = 0; i < nums.length && i < 2; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: nums[i].tile()),
+              ],
+            ],
+          ),
+          if (nums.length > 2) ...[
+            const SizedBox(height: 10),
+            Panel(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  for (var i = 2; i < nums.length; i++) ...[
+                    if (i > 2) const Divider(height: 1, color: NColors.rule),
+                    nums[i].row(),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
         for (final w in body) ...[const SizedBox(height: 16), w],
       ],
     );
   }
+}
+
+/// One number on Home: a box on wide screens, a row on a phone.
+class _Num {
+  const _Num({
+    this.key,
+    required this.label,
+    required this.value,
+    this.footnote,
+    this.warn = false,
+    this.onTap,
+    this.action,
+  });
+  final Key? key;
+  final String label;
+  final String value;
+  final Widget? footnote;
+  final bool warn;
+  final VoidCallback? onTap;
+  final Widget? action;
+
+  Widget tile() => StatTile(
+    key: key,
+    label: label,
+    value: value,
+    footnote: footnote,
+    warn: warn,
+    onTap: onTap,
+    action: action,
+  );
+
+  Widget row() => InkWell(
+    key: key,
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 11, 8, 11),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: warn ? NColors.warn : NColors.ink,
+                  ),
+                ),
+                if (footnote != null) ...[
+                  const SizedBox(height: 3),
+                  DefaultTextStyle.merge(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                    child: footnote!,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: warn ? NColors.warn : NColors.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (action != null) ...[const SizedBox(width: 4), action!],
+          SizedBox(
+            width: 22,
+            child: onTap == null
+                ? null
+                : const Icon(
+                    Icons.chevron_right,
+                    size: 18,
+                    color: NColors.muted,
+                  ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Pick what Home shows and drag to order it.

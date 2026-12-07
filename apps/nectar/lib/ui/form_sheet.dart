@@ -4,6 +4,20 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// Keeps a full-screen form above the keyboard, so what you type and the
+/// Save button stay in sight. (A full-screen dialog doesn't do this itself.)
+class KeyboardSafe extends StatelessWidget {
+  const KeyboardSafe({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedPadding(
+    duration: const Duration(milliseconds: 120),
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SafeArea(child: child),
+  );
+}
+
 /// Opens [child] full screen on a phone and as a centred card on the Mac.
 Future<T?> showFormSheet<T>(
   BuildContext context,
@@ -14,7 +28,7 @@ Future<T?> showFormSheet<T>(
   return showDialog<T>(
     context: context,
     builder: (_) => phone
-        ? Dialog.fullscreen(child: SafeArea(child: child))
+        ? Dialog.fullscreen(child: KeyboardSafe(child: child))
         : Dialog(
             insetPadding: const EdgeInsets.all(24),
             child: ConstrainedBox(

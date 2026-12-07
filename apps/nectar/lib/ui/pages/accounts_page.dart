@@ -8,17 +8,46 @@ import '../editors.dart';
 import '../widgets.dart';
 import 'statement_page.dart';
 
-class AccountsPage extends StatelessWidget {
+class AccountsPage extends StatefulWidget {
   const AccountsPage({super.key, required this.state});
   final AppState state;
+
+  @override
+  State<AccountsPage> createState() => _AccountsPageState();
+}
+
+class _AccountsPageState extends State<AccountsPage> {
+  AppState get state => widget.state;
+  final search = TextEditingController();
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  /// Name, nickname, kind, bank code or last four digits.
+  bool _matches(Account a) {
+    final q = search.text.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final hay = [
+      a.name,
+      a.kind.label,
+      ...a.aliases,
+      ?a.last4,
+      if (a.archived) 'archived',
+    ].join(' ').toLowerCase();
+    return q.split(RegExp(r'\s+')).every(hay.contains);
+  }
 
   @override
   Widget build(BuildContext context) {
     final b = state.book!;
     final l = state.ledger;
-    final money0 = b.accounts.where((a) => !a.isCard && !a.archived).toList();
-    final cards = b.accounts.where((a) => a.isCard && !a.archived).toList();
-    final archived = b.accounts.where((a) => a.archived).toList();
+    final shown = b.accounts.where(_matches).toList();
+    final money0 = shown.where((a) => !a.isCard && !a.archived).toList();
+    final cards = shown.where((a) => a.isCard && !a.archived).toList();
+    final archived = shown.where((a) => a.archived).toList();
 
     return ListView(
       padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
@@ -36,9 +65,42 @@ class AccountsPage extends StatelessWidget {
             ),
           ],
         ),
-        _group(context, 'Banks, wallets and cash', money0),
+        TextField(
+          key: const Key('accountSearch'),
+          controller: search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: 'Search accounts and cards: name, bank, last 4 digits',
+            prefixIcon: const Icon(Icons.search, size: 20),
+            suffixIcon: search.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(search.clear),
+                  ),
+            isDense: true,
+            filled: true,
+            fillColor: NColors.surface,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: NColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: NColors.border),
+            ),
+          ),
+        ),
         const SizedBox(height: 16),
-        _group(context, 'Credit cards', cards),
+        if (shown.isEmpty)
+          EmptyNote('Nothing matches "${search.text.trim()}".'),
+        if (money0.isNotEmpty || search.text.isEmpty)
+          _group(context, 'Banks, wallets and cash', money0),
+        if (cards.isNotEmpty || search.text.isEmpty) ...[
+          const SizedBox(height: 16),
+          _group(context, 'Credit cards', cards),
+        ],
         if (archived.isNotEmpty) ...[
           const SizedBox(height: 16),
           _group(context, 'Archived', archived),
@@ -130,12 +192,15 @@ class AccountsPage extends StatelessWidget {
                       width: narrow ? 112 : 130,
                       child: Text(
                         a.isCard
-                            ? '${money(l.cardOwed(a.id))} owed'
+                            ? owedText(l.cardOwed(a.id))
                             : moneyExact(l.balance(a.id)),
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
+                          color: a.isCard
+                              ? owedColor(l.cardOwed(a.id))
+                              : balanceColor(l.balance(a.id)),
                         ),
                       ),
                     ),

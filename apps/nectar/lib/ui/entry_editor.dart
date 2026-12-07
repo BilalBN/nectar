@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../state/app_state.dart';
+import 'form_sheet.dart';
 import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -55,7 +56,7 @@ class EntryEditor extends StatefulWidget {
     return showDialog<bool>(
       context: context,
       builder: (_) => phone
-          ? Dialog.fullscreen(child: SafeArea(child: editor))
+          ? Dialog.fullscreen(child: KeyboardSafe(child: editor))
           : Dialog(
               insetPadding: const EdgeInsets.all(24),
               child: ConstrainedBox(

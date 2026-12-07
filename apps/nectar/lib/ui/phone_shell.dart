@@ -149,6 +149,7 @@ class _PhoneShellState extends State<PhoneShell> {
       Section.dues,
     }.contains(s.page);
     final moreSub = _tab == 4 && !showingMore;
+    final keyboardUp = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
       body: SafeArea(
@@ -165,126 +166,130 @@ class _PhoneShellState extends State<PhoneShell> {
                 ),
               ),
             Expanded(child: page),
-          ],
-        ),
-      ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showBar)
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              decoration: const BoxDecoration(
-                color: NColors.surface,
-                border: Border(top: BorderSide(color: NColors.border)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('phoneQuickAdd'),
-                      controller: typed,
-                      focusNode: typedFocus,
-                      onSubmitted: (t) => _add(text: t),
-                      textInputAction: TextInputAction.done,
-                      decoration: InputDecoration(
-                        hintText: 'Type "450 petrol on Octane"',
-                        suffixIcon: voiceSupported
-                            ? IconButton(
-                                key: const Key('mic'),
-                                tooltip: 'Say it',
-                                icon: const Icon(Icons.mic_none),
-                                onPressed: () => _add(voice: true),
-                              )
-                            : null,
-                        filled: true,
-                        fillColor: NColors.field,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 14,
+            if (showBar)
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                decoration: const BoxDecoration(
+                  color: NColors.surface,
+                  border: Border(top: BorderSide(color: NColors.border)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('phoneQuickAdd'),
+                        controller: typed,
+                        focusNode: typedFocus,
+                        onSubmitted: (t) => _add(text: t),
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          hintText: 'Type "450 petrol on Octane"',
+                          suffixIcon: voiceSupported
+                              ? IconButton(
+                                  key: const Key('mic'),
+                                  tooltip: 'Say it',
+                                  icon: const Icon(Icons.mic_none),
+                                  onPressed: () => _add(voice: true),
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: NColors.field,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: FloatingActionButton(
-                      key: const Key('addButton'),
-                      heroTag: 'add',
-                      elevation: 0,
-                      backgroundColor: NColors.accent,
-                      shape: const CircleBorder(),
-                      tooltip: 'Add an entry',
-                      onPressed: () => typed.text.trim().isNotEmpty
-                          ? _add(text: typed.text)
-                          : _addMenu(),
-                      child: const Icon(Icons.add, color: Colors.white),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 52,
+                      height: 52,
+                      child: FloatingActionButton(
+                        key: const Key('addButton'),
+                        heroTag: 'add',
+                        elevation: 0,
+                        backgroundColor: NColors.accent,
+                        shape: const CircleBorder(),
+                        tooltip: 'Add an entry',
+                        onPressed: () => typed.text.trim().isNotEmpty
+                            ? _add(text: typed.text)
+                            : _addMenu(),
+                        child: const Icon(Icons.add, color: Colors.white),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-          NavigationBar(
-            height: 64,
-            backgroundColor: NColors.surface,
-            indicatorColor: NColors.accentTint,
-            selectedIndex: _tab,
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            onDestinationSelected: (i) {
-              if (i == 4) {
-                setState(() => showingMore = true);
-                if (_tab != 4) s.go(Section.settings);
-                return;
-              }
-              setState(() => showingMore = false);
-              s.go(
-                const [
-                  Section.home,
-                  Section.ledger,
-                  Section.cards,
-                  Section.dues,
-                ][i],
-              );
-            },
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                label: 'Home',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.list_alt_outlined),
-                label: 'Ledger',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.credit_card_outlined),
-                label: 'Cards',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.swap_horiz),
-                label: 'Dues',
-              ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: s.book!.review.isNotEmpty,
-                  label: Text('${s.book!.review.length}'),
-                  child: const Icon(Icons.more_horiz),
+                  ],
                 ),
-                label: 'More',
               ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
+      // The quick-add box sits in the page, not the bottom bar, so it rides
+      // up above the keyboard; the tab bar hides while you type.
+      bottomNavigationBar: keyboardUp
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                NavigationBar(
+                  height: 64,
+                  backgroundColor: NColors.surface,
+                  indicatorColor: NColors.accentTint,
+                  selectedIndex: _tab,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  onDestinationSelected: (i) {
+                    if (i == 4) {
+                      setState(() => showingMore = true);
+                      if (_tab != 4) s.go(Section.settings);
+                      return;
+                    }
+                    setState(() => showingMore = false);
+                    s.go(
+                      const [
+                        Section.home,
+                        Section.ledger,
+                        Section.cards,
+                        Section.dues,
+                      ][i],
+                    );
+                  },
+                  destinations: [
+                    const NavigationDestination(
+                      icon: Icon(Icons.home_outlined),
+                      label: 'Home',
+                    ),
+                    const NavigationDestination(
+                      icon: Icon(Icons.list_alt_outlined),
+                      label: 'Ledger',
+                    ),
+                    const NavigationDestination(
+                      icon: Icon(Icons.credit_card_outlined),
+                      label: 'Cards',
+                    ),
+                    const NavigationDestination(
+                      icon: Icon(Icons.swap_horiz),
+                      label: 'Dues',
+                    ),
+                    NavigationDestination(
+                      icon: Badge(
+                        isLabelVisible: s.book!.review.isNotEmpty,
+                        label: Text('${s.book!.review.length}'),
+                        child: const Icon(Icons.more_horiz),
+                      ),
+                      label: 'More',
+                    ),
+                  ],
+                ),
+              ],
+            ),
     );
   }
 }

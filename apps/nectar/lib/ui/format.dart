@@ -1,4 +1,7 @@
+import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
+
+import 'theme.dart';
 
 const _months = [
   'Jan',
@@ -79,4 +82,27 @@ String ordinal(int n) {
     3 => '${n}rd',
     _ => '${n}th',
   };
+}
+
+/// A bank or wallet balance: green when there's money, red when overdrawn,
+/// grey at zero.
+Color balanceColor(Paise p) => p > 0
+    ? NColors.accent
+    : p < 0
+    ? NColors.danger
+    : NColors.muted;
+
+/// A card: amber while you owe, grey when clear, green when it's in credit.
+Color owedColor(Paise owed) => owed > 0
+    ? NColors.warn
+    : owed < 0
+    ? NColors.accent
+    : NColors.muted;
+
+/// "₹8,376 owed", "Nothing owed", "₹93 in credit".
+String owedText(Paise owed, {bool exact = false}) {
+  final f = exact ? moneyExact : money;
+  if (owed == 0) return 'Nothing owed';
+  if (owed < 0) return '${f(-owed)} in credit';
+  return '${f(owed)} owed';
 }

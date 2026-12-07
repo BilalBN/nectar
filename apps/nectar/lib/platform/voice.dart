@@ -96,16 +96,21 @@ class _VoiceSheet extends StatefulWidget {
 
 class _VoiceSheetState extends State<_VoiceSheet> {
   final recorder = AudioRecorder();
-  final controller = WhisperController();
-  StreamSubscription<String>? partials;
   StreamSubscription<Amplitude>? levels;
-  WhisperLiveSession? session;
   var phase = _Phase.preparing;
   var words = '';
   var problem = '';
   var level = 0.0;
   var downloaded = 0.0;
   Timer? limit;
+  String? wavPath;
+  File? model;
+
+  /// Speech heard so far, and when the last loud moment was: a pause after
+  /// speaking finishes on its own.
+  var heardSpeech = false;
+  DateTime? lastLoud;
+  DateTime? startedAt;
 
   @override
   void initState() {
@@ -113,7 +118,6 @@ class _VoiceSheetState extends State<_VoiceSheet> {
     _start();
   }
 
-  /// Your own names, so Whisper expects them: accounts, people, companies.
   String get _prompt {
     final b = widget.state.book!;
     final names = [
@@ -126,12 +130,16 @@ class _VoiceSheetState extends State<_VoiceSheet> {
     return p.length > 700 ? p.substring(0, 700) : p;
   }
 
+  /// Records the whole sentence to a file, then Whisper reads it in one go
+  /// when you stop. More reliable than reading it in pieces as you speak.
   Future<void> _start() async {
     setState(() {
       phase = _Phase.preparing;
       words = '';
+      heardSpeech = false;
+      lastLoud = null;
     });
-    final model = await voiceModel();
+    model = await voiceModel();
     if (model == null) {
       if (mounted) setState(() => phase = _Phase.needsModel);
       return;
@@ -144,39 +152,52 @@ class _VoiceSheetState extends State<_VoiceSheet> {
       );
     }
     try {
-      // Recording starts straight away; the model loads alongside.
-      final audio = await recorder.startStream(
+      final dir = await getTemporaryDirectory();
+      wavPath = '${dir.path}/nectar_voice.wav';
+      await recorder.start(
         const RecordConfig(
-          encoder: AudioEncoder.pcm16bits,
+          encoder: AudioEncoder.wav,
           sampleRate: 16000,
           numChannels: 1,
           autoGain: true,
-          noiseSuppress: true,
+          // Phone noise suppression can swallow quiet speech; Whisper
+          // copes with background noise on its own.
+          noiseSuppress: false,
         ),
+        path: wavPath!,
       );
+      startedAt = DateTime.now();
       levels = recorder
-          .onAmplitudeChanged(const Duration(milliseconds: 120))
-          .listen((a) {
-            if (mounted) {
-              setState(() => level = ((a.current + 50) / 50).clamp(0.0, 1.0));
-            }
-          });
+          .onAmplitudeChanged(const Duration(milliseconds: 100))
+          .listen(_onLevel);
       if (mounted) setState(() => phase = _Phase.listening);
-      session = await controller.transcribeLive(
-        modelPath: model.path,
-        pcm16Stream: audio,
-        lang: 'en',
-        initialPrompt: _prompt,
-        suppressNonSpeechTokens: true,
-        keepModelLoaded: true,
-      );
-      partials = session!.partials.listen((t) {
-        if (mounted) setState(() => words = t.trim());
-      });
-      // Long enough for any entry; stops a forgotten recording.
-      limit = Timer(const Duration(seconds: 45), _done);
+      limit = Timer(const Duration(seconds: 30), _done);
     } catch (e) {
       _fail('Voice couldn\'t start ($e). You can still type the entry.');
+    }
+  }
+
+  void _onLevel(Amplitude a) {
+    if (!mounted || phase != _Phase.listening) return;
+    final now = DateTime.now();
+    final l = ((a.current + 50) / 50).clamp(0.0, 1.0);
+    // Louder than a quiet room counts as speech.
+    if (a.current > -32) {
+      heardSpeech = true;
+      lastLoud = now;
+    }
+    setState(() => level = l);
+    // Nothing at all for 8 seconds: stop and say so.
+    if (!heardSpeech && now.difference(startedAt!).inSeconds >= 8) {
+      _done();
+      return;
+    }
+    // 1.5 seconds of quiet after speaking: done.
+    if (heardSpeech &&
+        lastLoud != null &&
+        now.difference(lastLoud!).inMilliseconds > 1500 &&
+        now.difference(startedAt!).inMilliseconds > 1500) {
+      _done();
     }
   }
 
@@ -193,17 +214,50 @@ class _VoiceSheetState extends State<_VoiceSheet> {
     setState(() => phase = _Phase.finishing);
     limit?.cancel();
     await levels?.cancel();
-    await recorder.stop();
+    final path = await recorder.stop() ?? wavPath;
+    if (path == null || model == null) {
+      return _fail('Nothing was recorded. Tap the mic and try again.');
+    }
     String text;
     try {
-      text = (await session?.done ?? words).trim();
-    } catch (_) {
-      text = words;
+      final r = await Whisper(model: WhisperModel.baseEn).transcribe(
+        transcribeRequest: TranscribeRequest(
+          audio: path,
+          language: 'en',
+          isNoTimestamps: true,
+          initialPrompt: _prompt,
+          suppressNonSpeechTokens: true,
+          keepModelLoaded: true,
+        ),
+        modelPath: model!.path,
+      );
+      text = r.text.trim();
+    } catch (e) {
+      return _fail('Couldn\'t read that ($e). Try again, or type it.');
     }
+    // Whisper writes these for silence.
+    text = text
+        .replaceAll(
+          RegExp(
+            r'\[(blank_audio|silence|music|noise)\]',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .replaceAll(
+          RegExp(r'\((silence|music|noise)\)', caseSensitive: false),
+          '',
+        )
+        .trim();
     if (!mounted) return;
     if (text.isEmpty) {
-      return _fail('Didn\'t catch anything. Tap the mic and try again.');
+      return _fail(
+        heardSpeech
+            ? 'Heard you, but couldn\'t make out the words. Try again a bit closer to the phone.'
+            : 'Didn\'t hear anything. Check the microphone isn\'t muted, then try again.',
+      );
     }
+    setState(() => words = _tidy(text));
     Navigator.of(context).pop(_tidy(text));
   }
 
@@ -225,7 +279,6 @@ class _VoiceSheetState extends State<_VoiceSheet> {
   @override
   void dispose() {
     limit?.cancel();
-    partials?.cancel();
     levels?.cancel();
     recorder.dispose();
     super.dispose();
@@ -238,7 +291,7 @@ class _VoiceSheetState extends State<_VoiceSheet> {
       _Phase.preparing => 'Getting ready…',
       _Phase.needsModel => 'Set up voice',
       _Phase.downloading => 'Downloading the voice model…',
-      _Phase.listening => 'Listening. Tap Done when you\'ve finished.',
+      _Phase.listening => 'Listening… it stops when you pause.',
       _Phase.finishing => 'Writing it down…',
       _Phase.problem => 'Voice',
     };
@@ -294,6 +347,8 @@ class _VoiceSheetState extends State<_VoiceSheet> {
               Text(
                 phase == _Phase.problem
                     ? problem
+                    : phase == _Phase.finishing
+                    ? 'Reading what you said…'
                     : words.isEmpty
                     ? 'Say it like "450 petrol on Octane"'
                     : '"$words"',

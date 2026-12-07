@@ -8,7 +8,46 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-enum SpendPeriod { thisMonth, lastMonth, threeMonths }
+/// A stretch of time to look at: preset or picked.
+class SpendRange {
+  const SpendRange(this.label, this.from, this.to, {this.id});
+  final String label;
+  final DateTime from, to;
+
+  /// Set for presets so they stay selected as days pass.
+  final String? id;
+
+  static DateTime _m(int y, int m) => DateTime.utc(y, m);
+  static DateTime _end(int y, int m) => DateTime.utc(y, m + 1, 0);
+
+  /// Financial year (April to March) that [d] falls in starts this year.
+  static int fyStart(DateTime d) => d.month >= 4 ? d.year : d.year - 1;
+
+  static List<SpendRange> presets(DateTime today, DateTime start) {
+    final y = today.year, m = today.month;
+    final fy = fyStart(today);
+    return [
+      SpendRange('This month', _m(y, m), _end(y, m), id: 'm0'),
+      SpendRange('Last month', _m(y, m - 1), _end(y, m - 1), id: 'm1'),
+      SpendRange('Last 3 months', _m(y, m - 2), _end(y, m), id: 'm3'),
+      SpendRange('Last 6 months', _m(y, m - 5), _end(y, m), id: 'm6'),
+      SpendRange('Last 12 months', _m(y, m - 11), _end(y, m), id: 'm12'),
+      SpendRange(
+        'This financial year',
+        DateTime.utc(fy, 4),
+        DateTime.utc(fy + 1, 3, 31),
+        id: 'fy0',
+      ),
+      SpendRange(
+        'Last financial year',
+        DateTime.utc(fy - 1, 4),
+        DateTime.utc(fy, 3, 31),
+        id: 'fy1',
+      ),
+      SpendRange('Since I started', dateOnly(start), _end(y, m), id: 'all'),
+    ];
+  }
+}
 
 enum SpendScope { personal, business, all }
 
@@ -23,24 +62,111 @@ class SpendingPanel extends StatefulWidget {
 }
 
 class _SpendingPanelState extends State<SpendingPanel> {
-  var period = SpendPeriod.thisMonth;
+  /// A preset id, or null with [custom] set.
+  String? periodId = 'm0';
+  SpendRange? custom;
   var scope = SpendScope.personal;
   int? selected;
+  var showAll = false;
 
-  (DateTime, DateTime) range(DateTime today) => switch (period) {
-    SpendPeriod.thisMonth => (
-      DateTime.utc(today.year, today.month),
-      DateTime.utc(today.year, today.month + 1, 0),
+  SpendRange current(DateTime today) {
+    if (custom != null) return custom!;
+    final all = SpendRange.presets(today, widget.state.book!.startDate);
+    return all.firstWhere((r) => r.id == periodId, orElse: () => all.first);
+  }
+
+  (DateTime, DateTime) range(DateTime today) {
+    final r = current(today);
+    return (r.from, r.to);
+  }
+
+  void _set(String? id, [SpendRange? c]) => setState(() {
+    periodId = id;
+    custom = c;
+    selected = null;
+  });
+
+  Widget _menuChip({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) => OutlinedButton(
+    key: key,
+    onPressed: onTap,
+    style: OutlinedButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      visualDensity: VisualDensity.compact,
+      foregroundColor: NColors.ink,
+      side: const BorderSide(color: NColors.border),
     ),
-    SpendPeriod.lastMonth => (
-      DateTime.utc(today.year, today.month - 1),
-      DateTime.utc(today.year, today.month, 0),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: NColors.accent),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        const Icon(Icons.arrow_drop_down, size: 18),
+      ],
     ),
-    SpendPeriod.threeMonths => (
-      DateTime.utc(today.year, today.month - 2),
-      DateTime.utc(today.year, today.month + 1, 0),
-    ),
-  };
+  );
+
+  Future<void> _pickMonth() async {
+    final s = widget.state;
+    final start = s.book!.startDate;
+    final months = <DateTime>[
+      for (
+        var d = DateTime.utc(s.today.year, s.today.month);
+        !d.isBefore(DateTime.utc(start.year, start.month));
+        d = DateTime.utc(d.year, d.month - 1)
+      )
+        d,
+    ];
+    final picked = await showDialog<DateTime>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Pick a month'),
+        children: [
+          SizedBox(
+            width: 320,
+            height: 360,
+            child: ListView(
+              children: [
+                for (final m in months)
+                  ListTile(
+                    title: Text(monthTitle(m.year, m.month)),
+                    onTap: () => Navigator.pop(c, m),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    _set(
+      null,
+      SpendRange(
+        monthTitle(picked.year, picked.month),
+        picked,
+        DateTime.utc(picked.year, picked.month + 1, 0),
+      ),
+    );
+  }
+
+  Future<void> _pickDates() async {
+    final s = widget.state;
+    final r = current(s.today);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(s.today.year + 1, 12, 31),
+      initialDateRange: DateTimeRange(start: r.from, end: r.to),
+    );
+    if (picked == null) return;
+    final f = dateOnly(picked.start), t = dateOnly(picked.end);
+    _set(null, SpendRange('${shortDate(f)} to ${shortDate(t)}', f, t));
+  }
 
   bool _include(String? entity) {
     final personal = entity == null || normalizeName(entity) == 'personal';
@@ -108,10 +234,12 @@ class _SpendingPanelState extends State<SpendingPanel> {
       ),
     );
 
+    // A phone shows the five biggest until you ask for the rest.
+    final listed = narrow && !showAll ? slices.take(5).length : slices.length;
     final legend = Column(
       children: [
         if (slices.isEmpty) const EmptyNote('No spending in this period.'),
-        for (var i = 0; i < slices.length; i++)
+        for (var i = 0; i < listed; i++)
           InkWell(
             key: Key('spend-${slices[i].$1}'),
             onTap: () {
@@ -176,6 +304,12 @@ class _SpendingPanelState extends State<SpendingPanel> {
               ),
             ),
           ),
+        if (listed < slices.length)
+          TextButton(
+            key: const Key('spendShowAll'),
+            onPressed: () => setState(() => showAll = true),
+            child: Text('Show all ${slices.length}'),
+          ),
       ],
     );
 
@@ -190,40 +324,140 @@ class _SpendingPanelState extends State<SpendingPanel> {
               child: const Text('Categories'),
             ),
           ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final (p, label) in [
-                (SpendPeriod.thisMonth, 'This month'),
-                (SpendPeriod.lastMonth, 'Last month'),
-                (SpendPeriod.threeMonths, '3 months'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: period == p,
-                  onSelected: (_) => setState(() {
-                    period = p;
-                    selected = null;
-                  }),
+          if (narrow)
+            // Phone: two compact menus instead of three rows of chips.
+            Row(
+              children: [
+                Flexible(
+                  child: MenuAnchor(
+                    menuChildren: [
+                      for (final r in SpendRange.presets(s.today, b.startDate))
+                        MenuItemButton(
+                          onPressed: () => _set(r.id),
+                          child: Text(r.label),
+                        ),
+                      const Divider(height: 1),
+                      MenuItemButton(
+                        onPressed: _pickMonth,
+                        child: const Text('Pick a month...'),
+                      ),
+                      MenuItemButton(
+                        onPressed: _pickDates,
+                        child: const Text('Pick dates...'),
+                      ),
+                    ],
+                    builder: (context, c, _) => _menuChip(
+                      key: const Key('periodMenu'),
+                      icon: Icons.calendar_today_outlined,
+                      label: current(s.today).label,
+                      onTap: () => c.isOpen ? c.close() : c.open(),
+                    ),
+                  ),
                 ),
-              const SizedBox(width: 8),
-              for (final (sc, label) in [
-                (SpendScope.personal, 'Personal'),
-                (SpendScope.business, 'Business'),
-                (SpendScope.all, 'All'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: scope == sc,
-                  onSelected: (_) => setState(() {
-                    scope = sc;
-                    selected = null;
-                  }),
+                const SizedBox(width: 8),
+                MenuAnchor(
+                  menuChildren: [
+                    for (final (sc, label) in const [
+                      (SpendScope.personal, 'Personal'),
+                      (SpendScope.business, 'Business'),
+                      (SpendScope.all, 'All'),
+                    ])
+                      MenuItemButton(
+                        onPressed: () => setState(() {
+                          scope = sc;
+                          selected = null;
+                        }),
+                        child: Text(label),
+                      ),
+                  ],
+                  builder: (context, c, _) => _menuChip(
+                    key: const Key('scopeMenu'),
+                    icon: Icons.filter_list,
+                    label: switch (scope) {
+                      SpendScope.personal => 'Personal',
+                      SpendScope.business => 'Business',
+                      SpendScope.all => 'All',
+                    },
+                    onTap: () => c.isOpen ? c.close() : c.open(),
+                  ),
                 ),
-            ],
+              ],
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final (id, label) in const [
+                  ('m0', 'This month'),
+                  ('m1', 'Last month'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: custom == null && periodId == id,
+                    onSelected: (_) => _set(id),
+                  ),
+                MenuAnchor(
+                  menuChildren: [
+                    for (final r in SpendRange.presets(
+                      s.today,
+                      b.startDate,
+                    ).skip(2))
+                      MenuItemButton(
+                        onPressed: () => _set(r.id),
+                        child: Text(r.label),
+                      ),
+                    const Divider(height: 1),
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.calendar_month, size: 18),
+                      onPressed: _pickMonth,
+                      child: const Text('Pick a month...'),
+                    ),
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.date_range, size: 18),
+                      onPressed: _pickDates,
+                      child: const Text('Pick dates...'),
+                    ),
+                  ],
+                  builder: (context, c, _) {
+                    final other =
+                        custom != null || !{'m0', 'm1'}.contains(periodId);
+                    return ChoiceChip(
+                      key: const Key('morePeriods'),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(other ? current(s.today).label : 'More'),
+                          const Icon(Icons.arrow_drop_down, size: 18),
+                        ],
+                      ),
+                      selected: other,
+                      onSelected: (_) => c.isOpen ? c.close() : c.open(),
+                    );
+                  },
+                ),
+                const SizedBox(width: 8),
+                for (final (sc, label) in [
+                  (SpendScope.personal, 'Personal'),
+                  (SpendScope.business, 'Business'),
+                  (SpendScope.all, 'All'),
+                ])
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: scope == sc,
+                    onSelected: (_) => setState(() {
+                      scope = sc;
+                      selected = null;
+                    }),
+                  ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          Text(
+            '${fullDate(from)} to ${fullDate(to)}',
+            style: const TextStyle(fontSize: 12, color: NColors.muted),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           if (narrow)
             Column(children: [chart, const SizedBox(height: 12), legend])
           else
