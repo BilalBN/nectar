@@ -20,13 +20,55 @@ enum FindingKind {
 
   /// Same payment in both, different amounts.
   amountDiffers,
+
+  /// One Nectar entry paid as several bank rows (50,000 + 36,042).
+  split,
+
+  /// Many small bank rows and a few Nectar entries that only make sense
+  /// together, compared month by month (SIP and other investments).
+  group,
 }
 
 class Finding {
-  Finding(this.kind, {this.line, this.txn, this.suggestion});
+  Finding(
+    this.kind, {
+    this.line,
+    this.txn,
+    this.suggestion,
+    this.lines = const [],
+    this.txns = const [],
+    this.label,
+    this.elsewhere,
+    this.accountId,
+  });
   final FindingKind kind;
   final StatementLine? line;
   final Txn? txn;
+
+  /// For [FindingKind.split] and [FindingKind.group]: the bank rows, and
+  /// (for a group) the Nectar entries.
+  final List<StatementLine> lines;
+  final List<Txn> txns;
+
+  /// "Investments, Oct 2026".
+  final String? label;
+
+  /// For [FindingKind.missing]: the same payment already in Nectar, but on
+  /// another account. Moving it may be the fix, not adding.
+  final Txn? elsewhere;
+
+  /// The account being checked (for group sums).
+  final String? accountId;
+
+  /// Bank total of [lines]: paid out (negative) and in.
+  Paise get bankOut =>
+      lines.where((l) => l.amount < 0).fold(0, (a, l) => a + l.amount);
+  Paise get bankIn =>
+      lines.where((l) => l.amount > 0).fold(0, (a, l) => a + l.amount);
+
+  /// What [txns] did to the account.
+  Paise get nectarTotal =>
+      txns.fold(0, (a, t) => a + _effectOn(t, accountId ?? t.accountId));
 
   /// For [FindingKind.missing]: the entry Nectar would add, filled in from
   /// the narration and your history. You confirm or change it first.
@@ -37,7 +79,8 @@ class Finding {
     FindingKind.missing => line!.amount,
     FindingKind.extra => -_effectOn(txn!, txn!.accountId),
     FindingKind.amountDiffers => line!.amount - _signedFor(txn!, line!),
-    FindingKind.matched => 0,
+    FindingKind.matched || FindingKind.split => 0,
+    FindingKind.group => bankOut + bankIn - nectarTotal,
   };
 }
 
@@ -133,6 +176,7 @@ StatementReconciliation reconcile(
   int dayWindow = 4,
 }) {
   final account = book.account(accountId)!;
+  final owners = [...book.ownerNames, ?st.holder];
   final start = dateOnly(book.startDate);
   final lines = [
     for (final l in st.lines)
@@ -156,9 +200,46 @@ StatementReconciliation reconcile(
   int days(DateTime a, DateTime b) =>
       dateOnly(a).difference(dateOnly(b)).inDays.abs();
 
+  // 0. Investments: dozens of small autopay rows against a few SIP entries.
+  //    Compared as one total per month, so you decide once, not 50 times.
+  {
+    final byMonth = <DateTime, List<StatementLine>>{};
+    for (final l in lines) {
+      if (isInvestmentRow(l.narration)) {
+        (byMonth[DateTime.utc(l.date.year, l.date.month)] ??= []).add(l);
+      }
+    }
+    for (final e in byMonth.entries) {
+      final m = e.key;
+      final ts = [
+        for (final t in txns)
+          if (isInvestmentEntry(t) &&
+              t.date.year == m.year &&
+              t.date.month == m.month)
+            t,
+      ];
+      for (final l in e.value) {
+        usedLine.add(l.index);
+      }
+      for (final t in ts) {
+        usedTxn.add(t.id);
+      }
+      findings.add(
+        Finding(
+          FindingKind.group,
+          lines: e.value,
+          txns: ts,
+          label: 'Investments, ${_monthName(m)}',
+          accountId: accountId,
+        ),
+      );
+    }
+  }
+
   // 1. Same amount, same direction, within a few days. Closest date wins,
   //    then the most shared words.
   for (final l in lines) {
+    if (usedLine.contains(l.index)) continue;
     Txn? best;
     var bestScore = -1.0;
     for (final t in txns) {
@@ -180,35 +261,69 @@ StatementReconciliation reconcile(
     }
   }
 
-  // 2. One Nectar entry paid in two bank rows (e.g. two wallet
-  //    withdrawals logged as one transfer).
+  // 2. One Nectar entry paid as several bank rows. A note like "paid as
+  //    50,000 and 36,042" settles it; otherwise 2 to 4 rows within two
+  //    days that add up and look like the entry.
+  void split(Txn t, List<StatementLine> parts) {
+    usedTxn.add(t.id);
+    for (final l in parts) {
+      usedLine.add(l.index);
+    }
+    findings.add(Finding(FindingKind.split, txn: t, lines: parts));
+  }
+
   for (final t in txns) {
     if (usedTxn.contains(t.id)) continue;
     final e = _effectOn(t, accountId);
+    final hinted = _amountsIn(t.notes ?? '');
+    if (hinted.length < 2 ||
+        hinted.fold<Paise>(0, (a, b) => a + b) != e.abs()) {
+      continue;
+    }
+    final parts = <StatementLine>[];
+    for (final h in hinted) {
+      final l = lines
+          .where(
+            (l) =>
+                !usedLine.contains(l.index) &&
+                !parts.contains(l) &&
+                l.amount == (e < 0 ? -h : h) &&
+                days(t.date, l.date) <= dayWindow,
+          )
+          .firstOrNull;
+      if (l != null) parts.add(l);
+    }
+    if (parts.length == hinted.length) split(t, parts);
+  }
+
+  for (final t in txns) {
+    if (usedTxn.contains(t.id)) continue;
+    final e = _effectOn(t, accountId);
+    final ew = _entryWords(book, t);
     final open = [
       for (final l in lines)
         if (!usedLine.contains(l.index) &&
             (l.amount > 0) == (e > 0) &&
-            days(t.date, l.date) <= 1)
+            l.amount.abs() < e.abs() &&
+            days(t.date, l.date) <= 2)
           l,
-    ];
-    outer:
-    for (var i = 0; i < open.length; i++) {
-      for (var k = i + 1; k < open.length; k++) {
-        if (open[i].amount + open[k].amount != e) continue;
-        final shared = _words(open[i].narration)
-            .intersection(_words(open[k].narration));
-        if (shared.isEmpty) continue;
-        usedTxn.add(t.id);
-        usedLine
-          ..add(open[i].index)
-          ..add(open[k].index);
-        findings
-          ..add(Finding(FindingKind.matched, line: open[i], txn: t))
-          ..add(Finding(FindingKind.matched, line: open[k], txn: t));
-        break outer;
+    ]..sort((a, b) => days(a.date, t.date).compareTo(days(b.date, t.date)));
+    final pool = open.take(12).toList();
+    final found = _subsetSum(pool, e, 4, (parts) {
+      final like = [for (final l in parts) _resembles(l.narration, ew)];
+      if (!like.contains(true)) return false;
+      for (var i = 0; i < parts.length; i++) {
+        if (like[i]) continue;
+        final wi = _words(parts[i].narration);
+        final linked = [
+          for (var k = 0; k < parts.length; k++)
+            if (k != i && like[k]) k,
+        ].any((k) => _words(parts[k].narration).intersection(wi).isNotEmpty);
+        if (!linked) return false;
       }
-    }
+      return true;
+    });
+    if (found != null) split(t, found);
   }
 
   // 3. Same day (±1) and the same payee words, but a different amount.
@@ -233,15 +348,42 @@ StatementReconciliation reconcile(
     }
   }
 
-  // 4. What's left on the statement is missing from Nectar.
+  // 4. What's left on the statement is missing from Nectar, unless the
+  //    same payment sits on another of your accounts.
   final qe = book.quickEntry(clock: () => to);
+  final usedElsewhere = <String>{};
   for (final l in lines) {
     if (usedLine.contains(l.index)) continue;
+    Txn? other;
+    var otherScore = -1;
+    for (final t in book.txns) {
+      if (usedElsewhere.contains(t.id) || _effectOn(t, accountId) != 0) {
+        continue;
+      }
+      if (t.amount != l.amount.abs()) continue;
+      final d = days(t.date, l.date);
+      if (d > dayWindow) continue;
+      // Money out of this account would have been money out of the other.
+      final dir = _effectOn(t, t.accountId);
+      if (dir != 0 && (dir > 0) != (l.amount > 0)) continue;
+      final shared = _words(t.description)
+          .intersection(_words(l.narration))
+          .length;
+      // Without a shared word, the same amount is just a coincidence.
+      if (shared == 0) continue;
+      final score = (dayWindow - d) * 10 + shared;
+      if (score > otherScore) {
+        otherScore = score;
+        other = t;
+      }
+    }
+    if (other != null) usedElsewhere.add(other.id);
     findings.add(
       Finding(
         FindingKind.missing,
         line: l,
-        suggestion: suggestEntry(qe, book, account, l),
+        elsewhere: other,
+        suggestion: suggestEntry(qe, book, account, l, ownerNames: owners),
       ),
     );
   }
@@ -253,11 +395,9 @@ StatementReconciliation reconcile(
     }
   }
 
-  findings.sort((a, b) {
-    final da = a.line?.date ?? a.txn!.date;
-    final db = b.line?.date ?? b.txn!.date;
-    return da.compareTo(db);
-  });
+  DateTime when(Finding f) =>
+      f.line?.date ?? f.lines.firstOrNull?.date ?? f.txn!.date;
+  findings.sort((a, b) => when(a).compareTo(when(b)));
 
   final nectarClosing = book.ledger.balance(accountId, upTo: to);
   final covers = st.from != null && !dateOnly(st.from!).isAfter(start);
@@ -285,8 +425,9 @@ Draft suggestEntry(
   QuickEntry qe,
   NectarBook book,
   Account account,
-  StatementLine l,
-) {
+  StatementLine l, {
+  List<String> ownerNames = const [],
+}) {
   final desc = cleanNarration(l.narration);
   final amount = l.amount.abs();
   final d = qe.parse(
@@ -302,6 +443,7 @@ Draft suggestEntry(
   String compact(String s) =>
       s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
   final nar = compact(l.narration);
+  var named = false;
   for (final a in book.accounts) {
     if (a.id == account.id || a.archived) continue;
     // "IDFC Mayura CC" is "IDFCMAYURA" in a narration.
@@ -325,8 +467,60 @@ Draft suggestEntry(
       d.category = null;
       d.entity = null;
       d.confidence['type'] = Confidence.medium;
+      named = true;
       break;
     }
+  }
+  String afterName() {
+    final i = desc.indexOf(' - ');
+    return i < 0 ? '' : desc.substring(i + 3);
+  }
+
+  // Your own name in the row: money between your own accounts. The bank
+  // code in it (AUBL, IDFB, SBIN...) says which one.
+  final mine = [
+    for (final n in ownerNames)
+      if (compact(n).length >= 6) compact(n),
+  ];
+  final payee = compact(_counterparty(l.narration));
+  final toSelf =
+      payee.length >= 6 &&
+      mine.any(
+        (n) => payee.contains(n) || (payee.length >= 8 && n.contains(payee)),
+      );
+  if (!named && toSelf) {
+    final other = _ownAccountByBankCode(book, account, l.narration);
+    d
+      ..type = TxnType.transfer
+      ..category = null
+      ..entity = null
+      ..partyId = null
+      ..accountId = incoming ? other?.id : account.id
+      ..toAccountId = incoming ? account.id : other?.id;
+    final what = afterName();
+    final label = other == null
+        ? (incoming ? 'From my other account' : 'To my other account')
+        : (incoming ? 'From ${other.name}' : 'To ${other.name}');
+    d.description = what.isEmpty ? label : '$label - $what';
+    d.confidence['type'] = Confidence.high;
+    named = true;
+  }
+  // CRED pays a credit card bill: a transfer to one of your cards.
+  if (!named &&
+      !incoming &&
+      RegExp(
+        r'\bcred\b|credclub',
+        caseSensitive: false,
+      ).hasMatch(l.narration)) {
+    d
+      ..type = TxnType.transfer
+      ..category = null
+      ..entity = null
+      ..partyId = null
+      ..accountId = account.id
+      ..toAccountId = null
+      ..description = 'Card bill via CRED';
+    d.confidence['type'] = Confidence.medium;
   }
   if (d.type == TxnType.transfer) {
     // Keep the other account the reader found; this one is fixed.
@@ -355,4 +549,151 @@ Draft suggestEntry(
   }
   d.confidence['account'] = Confidence.high;
   return d;
+}
+
+/// Bank codes at the start of an IFSC, and the word your account names use.
+const _bankCodes = {
+  'AUBL': 'au',
+  'IDFB': 'idfc',
+  'SBIN': 'sbi',
+  'HDFC': 'hdfc',
+  'SIBL': 'sib',
+  'ICIC': 'icici',
+  'UTIB': 'axis',
+  'KKBK': 'kotak',
+  'INDB': 'indusind',
+  'RATN': 'rbl',
+  'YESB': 'yes',
+  'BARB': 'baroda',
+  'CNRB': 'canara',
+  'PUNB': 'pnb',
+  'FDRL': 'federal',
+  'IOBA': 'iob',
+  'UBIN': 'union',
+  'IDIB': 'indian',
+  'ESFB': 'equitas',
+  'FINO': 'fino',
+  'AIRP': 'airtel',
+  'PYTM': 'paytm',
+  'JIOP': 'jio',
+};
+
+/// Your bank account at the bank named by an IFSC in [narration], when
+/// exactly one fits.
+Account? _ownAccountByBankCode(
+  NectarBook book,
+  Account self,
+  String narration,
+) {
+  for (final m in RegExp(
+    r'\b([A-Z]{4})0[A-Z0-9]{6}\b',
+  ).allMatches(narration.toUpperCase())) {
+    final word = _bankCodes[m.group(1)];
+    if (word == null) continue;
+    final hits = book.accounts.where((a) {
+      if (a.id == self.id || a.archived || a.isCard) return false;
+      final ws = a.name.toLowerCase().split(RegExp(r'[^a-z0-9]+'));
+      return ws.contains(word);
+    }).toList();
+    if (hits.length == 1) return hits.single;
+  }
+  return null;
+}
+
+final _investRe = RegExp(
+  r'clearing corp|iccl|bse clearing|nse clearing|indian clearing|'
+  r'mutual ?fund|\bmf\b|zerodha|groww|kuvera|\bcoin\b|camsonline|kfin|'
+  r'\bsip\b|smallcase|paytm money|upstox',
+  caseSensitive: false,
+);
+
+/// A bank row that's an investment order or its refund (SIP autopay,
+/// clearing corporations, fund houses).
+bool isInvestmentRow(String narration) => _investRe.hasMatch(narration);
+
+/// A Nectar entry that's an investment.
+bool isInvestmentEntry(Txn t) =>
+    t.category == 'Investment and SIP' ||
+    RegExp(
+      r'\bsip\b|mutual fund',
+      caseSensitive: false,
+    ).hasMatch(t.description);
+
+const _monthShort = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+String _monthName(DateTime m) => '${_monthShort[m.month - 1]} ${m.year}';
+
+/// Amounts written in a note: "Paid as 50,000 and 36,042" -> [50000, 36042].
+List<Paise> _amountsIn(String note) => [
+  for (final m in RegExp(
+    r'(?<![\w.])\d[\d,]*(?:\.\d{1,2})?(?:k|l)?(?![\w])',
+    caseSensitive: false,
+  ).allMatches(note))
+    ?parseAmountToken(m[0]!),
+].where((a) => a >= 10000).toList();
+
+/// Words that describe an entry: its description, notes and party.
+Set<String> _entryWords(NectarBook book, Txn t) => {
+  ..._words(t.description),
+  ..._words(t.notes ?? ''),
+  ..._words(
+    book.parties.where((p) => p.id == t.partyId).firstOrNull?.name ?? '',
+  ),
+};
+
+/// A bank row looks like the entry: a shared word, or an entry word glued
+/// inside the narration ("REPAYMENTSREELEKHM").
+bool _resembles(String narration, Set<String> entryWords) {
+  final nw = _words(narration);
+  if (nw.intersection(entryWords).isNotEmpty) return true;
+  final glued = narration.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  return entryWords.any((w) => w.length >= 5 && glued.contains(w));
+}
+
+/// 2 to [maxParts] rows from [pool] adding up to [target] that [ok] accepts.
+List<StatementLine>? _subsetSum(
+  List<StatementLine> pool,
+  Paise target,
+  int maxParts,
+  bool Function(List<StatementLine>) ok,
+) {
+  List<StatementLine>? found;
+  void go(int from, List<StatementLine> picked, Paise sum) {
+    if (found != null) return;
+    if (picked.length >= 2 && sum == target) {
+      if (ok(picked)) found = [...picked];
+      return;
+    }
+    if (picked.length == maxParts) return;
+    for (var i = from; i < pool.length && found == null; i++) {
+      final next = sum + pool[i].amount;
+      // Same sign as the target: never overshoot.
+      if (target < 0 ? next < target : next > target) continue;
+      go(i + 1, [...picked, pool[i]], next);
+    }
+  }
+
+  go(0, [], 0);
+  return found;
+}
+
+/// Who the money went to or came from: the first real part of a narration
+/// ("UPI-MRBILAL BIN NAZAR-98475...@AXL-..." -> "MRBILAL BIN NAZAR").
+String _counterparty(String narration) {
+  const prefixes = {
+    'upi', 'imps', 'neft', 'rtgs', 'ft', 'mb', 'autopay', 'neft dr', //
+    'neft cr', 'rtgs dr', 'rtgs cr', 'ach d', 'ach c', 'ib', 'pos',
+  };
+  for (final raw in narration.split('-')) {
+    final p = raw.trim();
+    final low = p.toLowerCase();
+    if (p.isEmpty || prefixes.contains(low)) continue;
+    final letters = p.replaceAll(RegExp(r'[^A-Za-z]'), '').length;
+    if (letters < 3 || p.contains('@') || p.contains('*')) continue;
+    if (RegExp(r'\d{4,}').hasMatch(p) && letters < p.length / 2) continue;
+    return p;
+  }
+  return '';
 }

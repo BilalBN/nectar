@@ -301,6 +301,9 @@ class SyncedBook {
           b.entities
             ..clear()
             ..addAll((data['entities'] as List).cast<String>());
+          b.ownerNames
+            ..clear()
+            ..addAll([...?(data['ownerNames'] as List?)?.cast<String>()]);
           b.companies = Companies.fromJson(
             (data['companies'] as Map?)?.cast<String, Object?>(),
           );
@@ -324,6 +327,7 @@ class SyncedBook {
     if (!book.companies.isEmpty) 'companies': book.companies.toJson(),
     if (book.layouts.isNotEmpty)
       'layouts': [for (final l in book.layouts.values) l.toJson()],
+    if (book.ownerNames.isNotEmpty) 'ownerNames': [...book.ownerNames],
   };
 
   /// Saves company groups, renames, the company list and statement layouts

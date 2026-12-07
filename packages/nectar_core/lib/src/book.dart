@@ -78,7 +78,9 @@ class NectarBook {
     Map<String, ActualBalance>? actuals,
     Companies? companies,
     Map<String, StatementLayout>? layouts,
-  }) : companies = companies ?? Companies(),
+    List<String>? ownerNames,
+  }) : ownerNames = ownerNames ?? [],
+       companies = companies ?? Companies(),
        layouts = layouts ?? {},
        accounts = accounts ?? [],
        parties = parties ?? [],
@@ -124,6 +126,10 @@ class NectarBook {
 
   /// Statement layouts you set by hand, by bank.
   final Map<String, StatementLayout> layouts;
+
+  /// Your name as banks write it ("Bilal Bin Nazar"), to recognise money
+  /// moving between your own accounts in statements.
+  final List<String> ownerNames;
 
   /// Companies offered for a new entry on [date]: a replaced name is hidden
   /// from its rename date on (old entries keep it).

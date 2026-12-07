@@ -171,6 +171,7 @@ Map<String, Object?> bookToJson(NectarBook b) => {
   'layouts': b.layouts.isEmpty
       ? null
       : [for (final l in b.layouts.values) l.toJson()],
+  'ownerNames': b.ownerNames.isEmpty ? null : b.ownerNames,
   'categories': [
     for (final c in b.categories)
       _clean({'name': c.name, 'limit': c.monthlyLimit}),
@@ -219,6 +220,7 @@ NectarBook bookFromJson(Map<String, Object?> j) {
     startDate: _pd(j['startDate'] as String),
     monthlyLimit: j['monthlyLimit'] as int?,
     entities: [...?(j['entities'] as List?)?.cast<String>()],
+    ownerNames: [...?(j['ownerNames'] as List?)?.cast<String>()],
     companies: Companies.fromJson(
       (j['companies'] as Map?)?.cast<String, Object?>(),
     ),

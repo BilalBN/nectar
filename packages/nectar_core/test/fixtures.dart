@@ -72,6 +72,7 @@ Txn txn(
   String? entity,
   Claim claim = Claim.none,
   Party? party,
+  String? notes,
 }) => Txn(
   id: 't${_n++}',
   date: date ?? day(5),
@@ -84,4 +85,5 @@ Txn txn(
   entity: entity,
   claim: claim,
   partyId: party?.id,
+  notes: notes,
 );

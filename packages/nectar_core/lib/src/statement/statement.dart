@@ -88,6 +88,8 @@ class ReadStatement {
     this.balanceRowsChecked = 0,
     List<int>? brokenRows,
     List<String>? warnings,
+    this.holder,
+    this.accountNumber,
   }) : brokenRows = brokenRows ?? [],
        warnings = warnings ?? [];
 
@@ -101,6 +103,17 @@ class ReadStatement {
   final int balanceRowsChecked;
   final List<int> brokenRows;
   final List<String> warnings;
+
+  /// From the letterhead: "MR BILAL BIN NAZAR" and the account number, when
+  /// the bank prints them.
+  final String? holder;
+  final String? accountNumber;
+
+  /// Last four digits of [accountNumber].
+  String? get last4 {
+    final d = accountNumber?.replaceAll(RegExp(r'[^0-9]'), '') ?? '';
+    return d.length >= 4 ? d.substring(d.length - 4) : null;
+  }
 
   String get signature => layoutSignature(headers);
 
@@ -528,7 +541,14 @@ ReadStatement readPdfStatement(
       }
     }
   }
+  final firstPage = lines.first.page;
   return _finish(
+    head: readStatementHeader([
+      for (final l in lines)
+        if (l.page == firstPage &&
+            l.top < (headerTop[firstPage] ?? double.infinity))
+          l.text,
+    ]),
     rows,
     [for (final c in cols) c.text],
     [for (final c in cols) c.role],
@@ -573,8 +593,12 @@ class _Row {
 ReadStatement _finish(
   List<_Row> rows,
   List<String> headers,
-  List<ColumnRole> roles,
-) {
+  List<ColumnRole> roles, {
+  ({String? holder, String? accountNumber}) head = (
+    holder: null,
+    accountNumber: null,
+  ),
+}) {
   final lines = <StatementLine>[];
   final warnings = <String>[];
   Paise? prevBal;
@@ -650,7 +674,31 @@ ReadStatement _finish(
     balanceRowsChecked: checked,
     brokenRows: broken,
     warnings: warnings,
+    holder: head.holder,
+    accountNumber: head.accountNumber,
   );
+}
+
+/// Finds the account holder and number in the lines above the table.
+({String? holder, String? accountNumber}) readStatementHeader(
+  List<String> texts,
+) {
+  String? holder;
+  String? number;
+  final nameRe = RegExp(
+    r'^(?:MR|MRS|MS|MISS|DR|M/S)\.?\s+([A-Z][A-Z .]{3,60})$',
+    caseSensitive: false,
+  );
+  final numRe = RegExp(
+    r'(?:account|a/c|acct)\.?\s*(?:no|number|num)\.?\s*[:.]?\s*([0-9Xx*]{6,20})',
+    caseSensitive: false,
+  );
+  for (final raw in texts) {
+    final t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    holder ??= nameRe.firstMatch(t)?.group(1)?.trim();
+    number ??= numRe.firstMatch(t)?.group(1);
+  }
+  return (holder: holder, accountNumber: number);
 }
 
 // ------------------------------------------------ Excel and CSV statements
@@ -730,7 +778,17 @@ ReadStatement readTableStatement(
       if (_isEndOfTable(joined)) break;
     }
   }
-  return _finish(out, headers, roles);
+  return _finish(
+    out,
+    headers,
+    roles,
+    head: readStatementHeader([
+      for (final r in rows.take(headerAt))
+        r.where((c) => c.trim().isNotEmpty).join(' '),
+      for (final r in rows.take(headerAt))
+        for (final c in r) c,
+    ]),
+  );
 }
 
 /// Splits CSV text into rows (quotes and commas inside quotes handled).

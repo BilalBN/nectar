@@ -359,10 +359,9 @@ void main() {
     test('matches, finds what\'s missing and extra, and explains the gap', () {
       final b = book();
       final r = reconcile(b, hdfcBank.id, statement());
-      expect(
-        r.of(FindingKind.matched),
-        hasLength(4),
-      ); // coffee, bill, 2 × wallet
+      expect(r.of(FindingKind.matched), hasLength(2)); // coffee, bill
+      // Two wallet withdrawals logged as one.
+      expect(r.of(FindingKind.split).single.lines, hasLength(2));
       expect(
         r.of(FindingKind.amountDiffers).single.txn!.description,
         'Grocer veg',
@@ -399,6 +398,198 @@ void main() {
       final b = book()..startDate = day(3);
       final r = reconcile(b, hdfcBank.id, statement());
       expect(r.skippedBeforeStart, 2);
+    });
+
+    Account bank(String id, String name) =>
+        Account(id: id, name: name, kind: AccountKind.bank);
+    StatementLine row(int i, DateTime d, String n, num rupees) => StatementLine(
+      index: i,
+      date: d,
+      narration: n,
+      amount: rupeesToPaise(rupees),
+    );
+    ReadStatement read(List<StatementLine> ls) =>
+        ReadStatement(lines: ls, headers: const [], roles: const []);
+
+    test('one entry paid as two rows, even with glued words', () {
+      final b = NectarBook(
+        startDate: day(1, 10),
+        accounts: [hdfcBank],
+        txns: [
+          txn(
+            TxnType.repaid,
+            86042,
+            hdfcBank,
+            date: day(1, 10),
+            description: 'Paid to Ctrl Alt Xp for repayment',
+          ),
+        ],
+      );
+      final r = reconcile(
+        b,
+        hdfcBank.id,
+        read([
+          row(
+            0,
+            day(1, 10),
+            'FT-XX4571-REPAYMENTSREELEKHM-CONTROL ALT EXPERIENCE PVT LTD',
+            -50000,
+          ),
+          row(
+            1,
+            day(1, 10),
+            'UPI-XXXX4571-HDFC0000001-392377-REPAYMENT SREELEKS',
+            -36042,
+          ),
+        ]),
+      );
+      expect(r.of(FindingKind.split).single.lines, hasLength(2));
+      expect(r.of(FindingKind.missing), isEmpty);
+      expect(r.of(FindingKind.amountDiffers), isEmpty);
+    });
+
+    test('a note like "paid as 50,000 and 36,042" settles a split', () {
+      final b = NectarBook(
+        startDate: day(1, 10),
+        accounts: [hdfcBank],
+        txns: [
+          txn(
+            TxnType.expense,
+            86042,
+            hdfcBank,
+            date: day(1, 10),
+            description: 'Settled up',
+            notes: 'Paid as 50,000 and 36,042',
+          ),
+        ],
+      );
+      final r = reconcile(
+        b,
+        hdfcBank.id,
+        read([
+          row(0, day(1, 10), 'NEFT-ACME', -50000),
+          row(1, day(2, 10), 'UPI-SOMEONE', -36042),
+        ]),
+      );
+      expect(r.of(FindingKind.split), hasLength(1));
+    });
+
+    test('investments are compared as one total a month', () {
+      final b = NectarBook(
+        startDate: day(1, 10),
+        accounts: [hdfcBank],
+        txns: [
+          txn(
+            TxnType.expense,
+            5000,
+            hdfcBank,
+            date: day(1, 10),
+            description: 'SIP Investment',
+            category: 'Investment and SIP',
+          ),
+        ],
+      );
+      final r = reconcile(
+        b,
+        hdfcBank.id,
+        read([
+          for (final (i, a) in [(0, 1500), (1, 1000), (2, 1500), (3, 1000)])
+            row(
+              i,
+              day(1 + i, 10),
+              'UPI-AUTOPAY-INDIAN CLEARING CORP-ICCLZR@ YESPAY',
+              -a,
+            ),
+          row(
+            4,
+            day(9, 10),
+            'FT- 31253-BILAL BIN-5750 BSE CLEARING LIMITED',
+            100,
+          ),
+        ]),
+      );
+      final g = r.of(FindingKind.group).single;
+      expect(g.label, 'Investments, Oct 2026');
+      expect(g.bankOut, rupeesToPaise(-5000));
+      expect(g.bankIn, rupeesToPaise(100));
+      expect(g.nectarTotal, rupeesToPaise(-5000));
+      expect(g.effect, rupeesToPaise(100));
+      expect(r.of(FindingKind.missing), isEmpty);
+      expect(r.explained, rupeesToPaise(100));
+    });
+
+    test('money to your own account: your name and the bank code', () {
+      final au = bank('acc-au-bank', 'AU Bank');
+      final b = NectarBook(
+        startDate: day(1, 10),
+        accounts: [hdfcBank, au],
+        ownerNames: ['Bilal Bin Nazar'],
+      );
+      final qe = b.quickEntry(clock: () => day(30));
+      Draft s(String n, num a) => suggestEntry(
+        qe,
+        b,
+        hdfcBank,
+        row(0, day(2, 10), n, a),
+        ownerNames: b.ownerNames,
+      );
+      final own = s(
+        'UPI-MRBILAL BIN NAZAR-9847505594-6@AXL-AUBL000FNCR-436458927329-PAYMENT FOR CAR IN',
+        -1500,
+      );
+      expect(own.type, TxnType.transfer);
+      expect(own.accountId, hdfcBank.id);
+      expect(own.toAccountId, au.id);
+      expect(own.description, startsWith('To AU Bank'));
+      // Someone else paying you, with your name in the remark: not a transfer.
+      final dad = s(
+        'UPI-NAZARKUNJU M-****OR-1@OKICICI-KSBK0001252-669697425777-BILAL BIN NAZAR',
+        100000,
+      );
+      expect(dad.type, isNot(TxnType.transfer));
+      final cred = s(
+        'UPI-CRED CLUB-****CLUB@AXISB-UTIB0000114-9380-PAYMENT ON CRED',
+        -8174.28,
+      );
+      expect(cred.type, TxnType.transfer);
+      expect(cred.description, 'Card bill via CRED');
+    });
+
+    test('already in Nectar on another account: says so', () {
+      final b = NectarBook(
+        startDate: day(1, 10),
+        accounts: [hdfcBank, hdfcCard],
+        txns: [
+          txn(
+            TxnType.expense,
+            180,
+            hdfcCard,
+            date: day(21, 10),
+            description: 'Ram Medicals near home',
+          ),
+        ],
+      );
+      final r = reconcile(
+        b,
+        hdfcBank.id,
+        read([
+          row(0, day(21, 10), 'UPI-RAM MEDICAL-***ZIQH@PTY-MEDICINE', -180),
+        ]),
+      );
+      expect(
+        r.of(FindingKind.missing).single.elsewhere!.accountId,
+        hdfcCard.id,
+      );
+    });
+
+    test('the holder and account number come from the letterhead', () {
+      final h = readStatementHeader([
+        'Page No .: 1',
+        'MR BILAL BIN NAZAR',
+        'KERALA INDIA Account No : 59101120081996 CAGEN',
+      ]);
+      expect(h.holder, 'BILAL BIN NAZAR');
+      expect(h.accountNumber, '59101120081996');
     });
   });
 }
