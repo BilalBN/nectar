@@ -428,16 +428,27 @@ class _ProjectDetailState extends State<ProjectDetail> {
                         ),
                       ],
                   ],
-                  total: [
-                    const Text('Approved'),
-                    const Text(''),
-                    const Text(''),
-                    MoneyText(f.cost),
-                    MoneyText(f.selling),
-                    MoneyText(f.payable),
-                    MoneyText(f.paidVendors),
-                    MoneyText(f.vendorBalance),
-                  ],
+                  total: stage == ProjectStage.estimate
+                      ? [
+                          const Text('Estimate total'),
+                          const Text(''),
+                          const Text(''),
+                          MoneyText(lines.fold(0, (a, l) => a + l.cost)),
+                          MoneyText(lines.fold(0, (a, l) => a + l.selling)),
+                          MoneyText(lines.fold(0, (a, l) => a + l.payable)),
+                          const Text(''),
+                          const Text(''),
+                        ]
+                      : [
+                          const Text('Approved'),
+                          const Text(''),
+                          const Text(''),
+                          MoneyText(f.cost),
+                          MoneyText(f.selling),
+                          MoneyText(f.payable),
+                          MoneyText(f.paidVendors),
+                          MoneyText(f.vendorBalance),
+                        ],
                 ),
         ),
         if (dropped > 0)
@@ -452,103 +463,106 @@ class _ProjectDetailState extends State<ProjectDetail> {
               ),
             ),
           ),
-        section(
-          'Money in from the client',
-          empty: receipts.isEmpty,
-          add: 'Receipt',
-          onAdd: () => showReceiptEditor(context, s, projectId: project.id),
-          BizTable(
-            columns: const [
-              'Date',
-              'What',
-              'Into',
-              'Received',
-              'Expected',
-              'Difference',
-            ],
-            numeric: const {3, 4, 5},
-            onTap: (i) => showReceiptEditor(context, s, receipt: receipts[i]),
-            rows: [
-              for (final r in receipts)
-                [
-                  Text(fullDate(r.date)),
-                  Text(
-                    [r.description, ?r.invoiceNo].join(' · '),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(acc(r.accountId), overflow: TextOverflow.ellipsis),
-                  MoneyText(r.amount, exact: true),
-                  MoneyText(r.netExpected, exact: true),
-                  MoneyText(r.variance, exact: true),
-                ],
-            ],
+        if (receipts.isNotEmpty || stage != ProjectStage.estimate)
+          section(
+            'Money in from the client',
+            empty: receipts.isEmpty,
+            add: 'Receipt',
+            onAdd: () => showReceiptEditor(context, s, projectId: project.id),
+            BizTable(
+              columns: const [
+                'Date',
+                'What',
+                'Into',
+                'Received',
+                'Expected',
+                'Difference',
+              ],
+              numeric: const {3, 4, 5},
+              onTap: (i) => showReceiptEditor(context, s, receipt: receipts[i]),
+              rows: [
+                for (final r in receipts)
+                  [
+                    Text(fullDate(r.date)),
+                    Text(
+                      [r.description, ?r.invoiceNo].join(' · '),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(acc(r.accountId), overflow: TextOverflow.ellipsis),
+                    MoneyText(r.amount, exact: true),
+                    MoneyText(r.netExpected, exact: true),
+                    MoneyText(r.variance, exact: true),
+                  ],
+              ],
+            ),
           ),
-        ),
-        section(
-          'Payments to vendors',
-          empty: pays.isEmpty,
-          add: 'Payment',
-          onAdd: () => showPaymentEditor(context, s, projectId: project.id),
-          BizTable(
-            columns: const [
-              'Date',
-              'Vendor',
-              'For',
-              'Base',
-              'GST',
-              'TDS held',
-              'Paid (bank)',
-              'From',
-            ],
-            numeric: const {3, 4, 5, 6},
-            onTap: (i) => showPaymentEditor(context, s, payment: pays[i]),
-            rows: [
-              for (final p in pays)
-                [
-                  Text(fullDate(p.date)),
-                  Text(ven(p.vendorId), overflow: TextOverflow.ellipsis),
-                  Text(
-                    b.line(p.lineId)?.item ?? p.milestone ?? '-',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  MoneyText(p.base, exact: true),
-                  MoneyText(p.gst, exact: true),
-                  MoneyText(p.tds, exact: true),
-                  MoneyText(p.net, exact: true),
-                  Text(acc(p.accountId), overflow: TextOverflow.ellipsis),
-                ],
-            ],
+        if (pays.isNotEmpty || stage != ProjectStage.estimate)
+          section(
+            'Payments to vendors',
+            empty: pays.isEmpty,
+            add: 'Payment',
+            onAdd: () => showPaymentEditor(context, s, projectId: project.id),
+            BizTable(
+              columns: const [
+                'Date',
+                'Vendor',
+                'For',
+                'Base',
+                'GST',
+                'TDS held',
+                'Paid (bank)',
+                'From',
+              ],
+              numeric: const {3, 4, 5, 6},
+              onTap: (i) => showPaymentEditor(context, s, payment: pays[i]),
+              rows: [
+                for (final p in pays)
+                  [
+                    Text(fullDate(p.date)),
+                    Text(ven(p.vendorId), overflow: TextOverflow.ellipsis),
+                    Text(
+                      b.line(p.lineId)?.item ?? p.milestone ?? '-',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    MoneyText(p.base, exact: true),
+                    MoneyText(p.gst, exact: true),
+                    MoneyText(p.tds, exact: true),
+                    MoneyText(p.net, exact: true),
+                    Text(acc(p.accountId), overflow: TextOverflow.ellipsis),
+                  ],
+              ],
+            ),
           ),
-        ),
-        section(
-          'Project expenses',
-          empty: expenses.isEmpty,
-          add: 'Expense',
-          onAdd: () => showExpenseEditor(context, s, projectId: project.id),
-          BizTable(
-            columns: const [
-              'Date',
-              'What',
-              'Category',
-              'Billed on',
-              'Amount',
-              'From',
-            ],
-            numeric: const {4},
-            onTap: (i) => showExpenseEditor(context, s, expense: expenses[i]),
-            rows: [
-              for (final e in expenses)
-                [
-                  Text(fullDate(e.date)),
-                  Text(e.item, overflow: TextOverflow.ellipsis),
-                  Text(e.category ?? '-'),
-                  Text(e.billable ? 'Yes' : 'No'),
-                  MoneyText(e.amount, exact: true),
-                  Text(acc(e.accountId), overflow: TextOverflow.ellipsis),
-                ],
-            ],
+        if (expenses.isNotEmpty || stage != ProjectStage.estimate)
+          section(
+            'Project expenses',
+            empty: expenses.isEmpty,
+            add: 'Expense',
+            onAdd: () => showExpenseEditor(context, s, projectId: project.id),
+            BizTable(
+              columns: const [
+                'Date',
+                'What',
+                'Category',
+                'Billed on',
+                'Amount',
+                'From',
+              ],
+              numeric: const {4},
+              onTap: (i) => showExpenseEditor(context, s, expense: expenses[i]),
+              rows: [
+                for (final e in expenses)
+                  [
+                    Text(fullDate(e.date)),
+                    Text(e.item, overflow: TextOverflow.ellipsis),
+                    Text(e.category ?? '-'),
+                    Text(e.billable ? 'Yes' : 'No'),
+                    MoneyText(e.amount, exact: true),
+                    Text(acc(e.accountId), overflow: TextOverflow.ellipsis),
+                  ],
+              ],
+            ),
           ),
-        ),
         section(
           'Documents',
           empty: docs.isEmpty,
