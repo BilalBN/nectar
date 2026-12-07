@@ -7,6 +7,21 @@ import 'package:nectar_core/nectar_core.dart';
 import 'store.dart';
 import 'sync_api.dart';
 
+/// Pages of the business side.
+enum BizSection { dashboard, projects, vendors, money, tax, accounts, links }
+
+/// How to settle a business payment whose ledger entry disagrees.
+enum LinkFix {
+  /// Link them as they are.
+  link,
+
+  /// Change the ledger entry to the business amount and date, then link.
+  ledgerFollows,
+
+  /// Undo the link.
+  unlink,
+}
+
 enum Section {
   home,
   ledger,
@@ -88,6 +103,7 @@ class AppState extends ChangeNotifier {
     }
     loading = false;
     _quick = null;
+    _bizFigures = null;
     notifyListeners();
     _startTimers();
     if (isSyncSetUp) unawaited(syncNow());
@@ -95,6 +111,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> _changed() async {
     _quick = null;
+    _bizFigures = null;
     notifyListeners();
     await _save();
     notifyListeners();
@@ -519,6 +536,184 @@ class AppState extends ChangeNotifier {
     await _changed();
   }
 
+  // ---------------------------------------------------------- business
+
+  /// Showing the business side (projects, vendors) instead of personal.
+  bool get businessMode => (_prefs['mode'] as String?) == 'business';
+  BizSection bizPage = BizSection.dashboard;
+
+  /// The project or vendor open on its page, if any.
+  String? openProjectId;
+  String? openVendorId;
+
+  Future<void> setBusinessMode(bool on) async {
+    await setPref('mode', on ? 'business' : 'personal');
+  }
+
+  void goBiz(BizSection p, {String? project, String? vendor}) {
+    bizPage = p;
+    openProjectId = project;
+    openVendorId = vendor;
+    notifyListeners();
+  }
+
+  BusinessFigures? _bizFigures;
+  BusinessFigures get biz => _bizFigures ??= BusinessFigures.of(book!.business);
+
+  /// Companies for the business side: yours, not the clients'.
+  List<String> get bizCompanies {
+    final b = book!.business;
+    final used = {
+      for (final p in b.projects)
+        if (p.company != null) normalizeName(p.company!),
+    };
+    return [
+      for (final e in book!.entities)
+        if (used.contains(normalizeName(e)) || b.isGstRegistered(e)) e,
+      for (final p in b.projects)
+        if (p.company != null &&
+            !book!.entities.any(
+              (e) => normalizeName(e) == normalizeName(p.company!),
+            ))
+          p.company!,
+    ].fold<List<String>>([], (l, c) => l.contains(c) ? l : (l..add(c)));
+  }
+
+  Future<void> _bizChanged() {
+    _bizFigures = null;
+    return _changed();
+  }
+
+  /// Saves any business record. With [alsoLedger], a new payment through
+  /// an account you keep in the ledger gets its ledger entry too; with
+  /// [syncLedger], an already linked ledger entry follows the change.
+  Future<void> saveBiz(
+    Object record, {
+    bool alsoLedger = false,
+    bool syncLedger = true,
+  }) async {
+    _synced!.putBiz(record);
+    final key = bizKeyOf(record);
+    final m = ledgerMovements(book!.business)
+        .where((m) => m.key == key)
+        .firstOrNull;
+    if (m != null) {
+      final linked = [
+        for (final id in m.linkedIds)
+          ?book!.txns.where((t) => t.id == id).firstOrNull,
+      ];
+      if (linked.isEmpty && alsoLedger && !m.date.isBefore(book!.startDate)) {
+        final t = proposedTxn(m);
+        _synced!.putTxn(t);
+        _synced!.putBiz(m.linkedTo([t.id]));
+      } else if (linked.length == 1 && syncLedger) {
+        final t = linked.single;
+        if (t.amount != m.amount || t.date != m.date) {
+          _synced!.putTxn(t.copyWith(amount: m.amount, date: m.date));
+        }
+      }
+    }
+    await _bizChanged();
+  }
+
+  /// Deletes a business record. Its linked ledger entries stay unless
+  /// [alsoLedger].
+  Future<void> deleteBiz(Object record, {bool alsoLedger = false}) async {
+    if (alsoLedger) {
+      final m = ledgerMovements(book!.business)
+          .where((m) => m.key == bizKeyOf(record))
+          .firstOrNull;
+      for (final id in m?.linkedIds ?? const <String>[]) {
+        _synced!.deleteTxn(id);
+      }
+    }
+    _synced!.deleteBiz(record);
+    await _bizChanged();
+  }
+
+  Future<void> saveBizSettings() async {
+    _synced!.saveBizSettings();
+    await _bizChanged();
+  }
+
+  Future<void> setGstRegistered(String company, bool on) async {
+    final g = book!.business.gstRegistered;
+    g.removeWhere((c) => normalizeName(c) == normalizeName(company));
+    if (on) g.add(company);
+    await saveBizSettings();
+  }
+
+  /// Replaces the business side with an imported tracker, with business
+  /// accounts linked to ledger accounts as chosen.
+  Future<void> applyBusinessImport(
+    BusinessSheetImport imp,
+    Map<String, String?> ledgerFor,
+  ) async {
+    final b = imp.book;
+    for (var i = 0; i < b.accounts.length; i++) {
+      final l = ledgerFor[b.accounts[i].id];
+      if (l != null) b.accounts[i] = b.accounts[i].copyWith(ledgerAccountId: l);
+    }
+    // Keep links you approved before, where the same records come back.
+    b.gstRegistered.addAll(
+      book!.business.gstRegistered.where(
+        (c) =>
+            !b.gstRegistered.any((x) => normalizeName(x) == normalizeName(c)),
+      ),
+    );
+    b.ignoredLinks.addAll(book!.business.ignoredLinks);
+    for (final c in imp.companies) {
+      if (!book!.entities.any((e) => normalizeName(e) == normalizeName(c))) {
+        book!.entities.add(c);
+        _synced!.saveSettings();
+      }
+    }
+    _synced!.replaceBusiness(b);
+    bizPage = BizSection.dashboard;
+    await _bizChanged();
+  }
+
+  /// Approves a ledger-link suggestion.
+  Future<void> approveLink(
+    LinkSuggestion s, {
+    LinkFix fix = LinkFix.link,
+  }) async {
+    final m = s.movement;
+    switch (s.kind) {
+      case LinkKind.match:
+        _synced!.putBiz(m!.linkedTo([s.txn!.id]));
+      case LinkKind.missing:
+        _synced!.putTxn(s.proposed!);
+        _synced!.putBiz(m!.linkedTo([s.proposed!.id]));
+      case LinkKind.amountDiffers || LinkKind.drifted:
+        if (fix == LinkFix.ledgerFollows) {
+          _synced!.putTxn(s.txn!.copyWith(amount: m!.amount, date: m.date));
+        }
+        if (fix == LinkFix.unlink) {
+          _synced!.putBiz(m!.linkedTo(const []));
+        } else {
+          _synced!.putBiz(m!.linkedTo([s.txn!.id]));
+        }
+      case LinkKind.onlyInLedger || LinkKind.linked:
+        break;
+    }
+    await _bizChanged();
+  }
+
+  /// Stops showing a suggestion.
+  Future<void> ignoreLink(LinkSuggestion s) async {
+    book!.business.ignoredLinks.add(s.ignoreKey);
+    await saveBizSettings();
+  }
+
+  Future<void> linkBizAccount(String bizAccountId, String? ledgerId) async {
+    final a = book!.business.account(bizAccountId)!;
+    _synced!.putBiz(
+      a.copyWith(ledgerAccountId: ledgerId, clearLedger: ledgerId == null),
+    );
+    await _bizChanged();
+  }
+
   // ------------------------------------------------- this device only
 
   Map<String, Object?> _prefs = {};
@@ -670,7 +865,10 @@ class AppState extends ChangeNotifier {
       final report = await engine.syncOnce(now: clock());
       syncError = null;
       syncOffline = false;
-      if (report.applied > 0) _quick = null;
+      if (report.applied > 0) {
+        _quick = null;
+        _bizFigures = null;
+      }
     } on SyncError catch (e) {
       syncError = e.message;
       syncOffline = e.offline;
