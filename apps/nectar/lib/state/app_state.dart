@@ -480,6 +480,15 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------- statements
 
+  /// Your name as banks print it, for spotting transfers to yourself.
+  Future<void> setOwnerNames(List<String> names) async {
+    book!.ownerNames
+      ..clear()
+      ..addAll(names.map((n) => n.trim()).where((n) => n.isNotEmpty));
+    _synced!.saveSettings();
+    await _changed();
+  }
+
   Future<void> saveLayout(StatementLayout l) async {
     book!.layouts[l.signature] = l;
     _synced!.saveSettings();
