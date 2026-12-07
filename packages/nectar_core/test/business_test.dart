@@ -368,6 +368,15 @@ void main() {
     mac.applyRemote(phone.sync.outbox);
     expect(mac.book.business.projects.first.status, ProjectStatus.completed);
     expect(mac.book.business.expenses, isEmpty);
+
+    // A fresh import replaces everything, on both devices.
+    phone.sync.outbox.clear();
+    final smaller = BusinessSheetImport.fromXlsx(sampleSheet()).book;
+    smaller.projects.removeLast();
+    mac.replaceBusiness(smaller);
+    phone.applyRemote(mac.sync.outbox);
+    expect(phone.book.business.projects, hasLength(1));
+    expect(phone.book.business.expenses, hasLength(1));
   });
 
   group('links with the personal ledger', () {
@@ -464,6 +473,53 @@ void main() {
         suggestLinks(book).where((x) => x.kind == LinkKind.onlyInLedger),
         isEmpty,
       );
+    });
+  });
+
+  group('business quick entry', () {
+    final b = BusinessSheetImport.fromXlsx(sampleSheet()).book;
+    final today = DateTime.utc(2026, 12, 7);
+
+    test('a vendor payment', () {
+      final d = parseBizEntry(
+        'Paid Studio 10k for P-1 from HDFC',
+        b,
+        date: today,
+      );
+      expect(d.kind, MovementKind.vendorPayment);
+      expect(d.amount, r(10000));
+      expect(d.vendorId, 'vendor-studio');
+      expect(d.projectId, 'proj-p-1');
+      expect(d.lineId, b.lines.first.id); // the only approved Studio line
+      expect(d.accountId, 'bacc-bilal-hdfc');
+      expect(d.missing, isEmpty);
+    });
+
+    test('a client payment into a company account', () {
+      final d = parseBizEntry(
+        'Received 1.5L for museum into antcep',
+        b,
+        date: today,
+      );
+      expect(d.kind, MovementKind.receipt);
+      expect(d.amount, r(150000));
+      expect(d.projectId, 'proj-p-1');
+      expect(d.accountId, 'bacc-antcep-current');
+    });
+
+    test('an expense and a transfer', () {
+      final e = parseBizEntry(
+        '1180 hosting for game from hdfc',
+        b,
+        date: today,
+      );
+      expect(e.kind, MovementKind.expense);
+      expect(e.projectId, 'proj-p-2');
+      expect(e.item, 'hosting');
+      final t = parseBizEntry('moved 10000 from kotak to hdfc', b, date: today);
+      expect(t.kind, MovementKind.transfer);
+      expect(t.accountId, 'bacc-friend-kotak');
+      expect(t.toAccountId, 'bacc-bilal-hdfc');
     });
   });
 }

@@ -1,5 +1,6 @@
 import '../book.dart';
 import '../business/codec.dart';
+import '../business/model.dart';
 import '../codec.dart';
 import '../companies.dart';
 import '../statement/statement.dart';
@@ -144,6 +145,27 @@ class SyncedBook {
   void putBiz(Object record) =>
       _record(bizKeyOf(record), bizRecordToJson(record));
   void deleteBiz(Object record) => _record(bizKeyOf(record), null);
+
+  /// Swaps in a whole new business side (after an import). Records no
+  /// longer there are deleted on other devices too.
+  void replaceBusiness(BusinessBook next) {
+    final old = {
+      for (final k in bizKinds)
+        for (final (key, _) in k.entries(book.business)) key,
+    };
+    book.business = next;
+    final now = <String>{};
+    for (final k in bizKinds) {
+      for (final (key, data) in k.entries(next)) {
+        now.add(key);
+        _record(key, data, apply: false);
+      }
+    }
+    for (final key in old.difference(now)) {
+      _record(key, null, apply: false);
+    }
+    _record('bmeta', bizMetaToJson(next), apply: false);
+  }
 
   /// GST-registered companies and expense categories.
   void saveBizSettings() => _record('bmeta', bizMetaToJson(book.business));
