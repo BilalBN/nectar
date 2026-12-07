@@ -616,6 +616,37 @@ class AppState extends ChangeNotifier {
     await _bizChanged();
   }
 
+  /// The client said yes: every quoted line on the project becomes
+  /// approved, the project becomes Confirmed, and the PO is noted.
+  Future<void> approveEstimate(
+    String projectId, {
+    String? poNumber,
+    DateTime? date,
+  }) async {
+    final b = book!.business;
+    for (final l in b.lines.where(
+      (l) => l.projectId == projectId && l.status == LineStatus.quoted,
+    )) {
+      _synced!.putBiz(l.copyWith(status: LineStatus.approved));
+    }
+    final p = b.project(projectId)!;
+    if (p.status == ProjectStatus.lead || p.status == ProjectStatus.onHold) {
+      _synced!.putBiz(p.copyWith(status: ProjectStatus.confirmed));
+    }
+    if (poNumber != null && poNumber.trim().isNotEmpty) {
+      _synced!.putBiz(
+        BizDocument(
+          id: newId(),
+          projectId: projectId,
+          type: DocType.po,
+          number: poNumber.trim(),
+          date: date ?? today,
+        ),
+      );
+    }
+    await _bizChanged();
+  }
+
   /// Deletes a business record. Its linked ledger entries stay unless
   /// [alsoLedger].
   Future<void> deleteBiz(Object record, {bool alsoLedger = false}) async {
@@ -743,7 +774,10 @@ class AppState extends ChangeNotifier {
 
   /// Lock again after this many minutes away (0: as soon as you leave;
   /// -1: only when Nectar starts).
-  int get lockAfterMinutes => (_prefs['lockAfter'] as int?) ?? 5;
+  /// Defaults: 15 minutes on a phone; on the Mac only at start, since the
+  /// Mac's own lock screen already guards it.
+  int get lockAfterMinutes =>
+      (_prefs['lockAfter'] as int?) ?? (Platform.isMacOS ? -1 : 15);
 
   /// True until unlocked after a restart, a time away, or Lock now.
   bool locked = false;

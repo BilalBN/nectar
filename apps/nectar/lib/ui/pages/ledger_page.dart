@@ -122,20 +122,7 @@ class _LedgerPageState extends State<LedgerPage> {
                 : 'Ledger · ${monthTitle(month!.$1, month!.$2)}',
             subtitle:
                 '${rows.length} entries · out ${money(out)} · in ${money(inn)}',
-            actions: [
-              if (!narrow)
-                FilledButton.icon(
-                  key: const Key('newEntry'),
-                  onPressed: () => EntryEditor.show(
-                    context,
-                    state: state,
-                    draft: Draft(text: '', date: state.today),
-                    onSave: state.saveDraft,
-                  ),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('New entry'),
-                ),
-            ],
+            actions: [],
           ),
           _filters(b, narrow),
           const SizedBox(height: 12),

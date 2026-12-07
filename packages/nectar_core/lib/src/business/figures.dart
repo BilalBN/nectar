@@ -108,6 +108,33 @@ class ProjectFigures {
   }
 }
 
+/// Where a project is, in the order work happens.
+enum ProjectStage {
+  estimate('Estimate'),
+  approved('Approved'),
+  invoiced('Invoiced'),
+  paid('Paid'),
+  done('Done'),
+  cancelled('Cancelled');
+
+  const ProjectStage(this.label);
+  final String label;
+
+  /// The steps shown on a project, in order.
+  static const flow = [estimate, approved, invoiced, paid, done];
+}
+
+/// TDS you cut from vendors in a month, due to the government by the 7th of
+/// the next month (30 April for March).
+class TdsDue {
+  TdsDue(this.month, this.amount);
+  final DateTime month;
+  final Paise amount;
+  DateTime get dueBy => month.month == 3
+      ? DateTime.utc(month.year, 4, 30)
+      : DateTime.utc(month.year, month.month + 1, 7);
+}
+
 class VendorFigures {
   VendorFigures(
     this.vendor,
@@ -293,6 +320,42 @@ class BusinessFigures {
   }
 
   Iterable<ProjectFigures> get _all => projects.values;
+
+  ProjectStage stageOf(String projectId) {
+    final f = projects[projectId]!;
+    final p = f.project;
+    if (p.status == ProjectStatus.cancelled) return ProjectStage.cancelled;
+    if (p.status == ProjectStatus.completed) return ProjectStage.done;
+    if (f.expected > 0 && f.payStatus == ClientPayStatus.fullyPaid) {
+      return ProjectStage.paid;
+    }
+    final invoiced =
+        f.received > 0 ||
+        book.documents.any(
+          (d) => d.projectId == projectId && d.type == DocType.invoice,
+        );
+    if (invoiced) return ProjectStage.invoiced;
+    if (f.selling > 0 || p.status.isActive) return ProjectStage.approved;
+    return ProjectStage.estimate;
+  }
+
+  /// Vendor TDS by the month you paid, oldest first.
+  List<TdsDue> get vendorTdsDue {
+    final by = <DateTime, Paise>{};
+    for (final v in book.payments) {
+      if (v.tds == 0) continue;
+      final m = DateTime.utc(v.date.year, v.date.month);
+      by[m] = (by[m] ?? 0) + v.tds;
+    }
+    final months = by.keys.toList()..sort();
+    return [for (final m in months) TdsDue(m, by[m]!)];
+  }
+
+  /// What you'd keep once tax settles: cash from projects, less the TDS
+  /// you owe for vendors and the GST you owe, plus the TDS clients cut that
+  /// comes back to you.
+  Paise keepAfterTax(List<String> companies) =>
+      cashProfit - tdsHeld - netGst(companies) + tdsClaimable;
   Paise _sum(Paise Function(ProjectFigures) g) =>
       _all.fold(0, (a, p) => a + g(p));
 

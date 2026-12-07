@@ -3,6 +3,7 @@ import 'package:nectar_core/nectar_core.dart';
 
 import '../../state/app_state.dart';
 import '../../platform/claims_pdf.dart';
+import '../business/area.dart';
 import '../entry_editor.dart';
 import '../form_sheet.dart';
 import '../format.dart';
@@ -17,7 +18,7 @@ const homeItems = <(String, String)>[
   ('money', 'Money held'),
   ('cards', 'Card outstanding'),
   ('spend', 'Personal spend this month'),
-  ('owed', 'Others owe me'),
+  ('owed', 'Dues, after settling'),
   ('spentAll', 'Spent this month, everything'),
   ('income', 'Came in this month'),
   ('claims', 'Claims to come back, with PDF'),
@@ -114,9 +115,13 @@ class HomePage extends StatelessWidget {
         onTap: () => state.go(Section.categories),
       ),
       'owed' => _Num(
-        label: 'Others owe me',
-        value: money(l.othersOweMe),
-        footnote: Text('I owe ${money(l.iOweOthers)}'),
+        label: 'After settling dues',
+        value: money((l.othersOweMe - l.iOweOthers).abs()),
+        warn: l.othersOweMe < l.iOweOthers,
+        footnote: Text(
+          '${l.othersOweMe >= l.iOweOthers ? 'In your favour' : 'You owe more'}'
+          ' · owed ${moneyShort(l.othersOweMe)} · owe ${moneyShort(l.iOweOthers)}',
+        ),
         onTap: () => state.go(Section.dues),
       ),
       'spentAll' => _Num(
@@ -299,6 +304,7 @@ class HomePage extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.all(isNarrow(context) ? 16 : 24),
       children: [
+        if (narrow) ...[ModeSwitch(state: state), const SizedBox(height: 14)],
         PageHeader(
           monthTitle(today.year, today.month),
           subtitle: dayDate(today),

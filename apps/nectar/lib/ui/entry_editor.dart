@@ -86,6 +86,13 @@ class _EntryEditorState extends State<EntryEditor> {
   List<Issue> issues = const [];
   bool saving = false;
 
+  /// Typed or spoken and fully understood: one line to check, not a form.
+  late bool full =
+      !(widget.heard != null &&
+          widget.heard!.trim().isNotEmpty &&
+          d.isComplete &&
+          widget.onDelete == null);
+
   NectarBook get book => widget.state.book!;
 
   @override
@@ -130,6 +137,7 @@ class _EntryEditorState extends State<EntryEditor> {
         normalizeName(d.entity!) != 'personal';
 
     final phone = MediaQuery.sizeOf(context).width < 720;
+    if (!full) return _quickConfirm(phone);
     return Column(
       mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -403,6 +411,204 @@ class _EntryEditorState extends State<EntryEditor> {
           ),
         ),
       ],
+    );
+  }
+
+  // ------------------------------------------------------ quick confirm
+
+  /// A list to pick one from, for changing a single part.
+  Future<T?> _pick<T>(String title, Map<T, String> options) => showDialog<T>(
+    context: context,
+    builder: (c) => SimpleDialog(
+      title: Text(title),
+      children: [
+        SizedBox(
+          width: 340,
+          height: options.length > 8 ? 420 : null,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final e in options.entries)
+                ListTile(
+                  title: Text(e.value),
+                  onTap: () => Navigator.pop(c, e.key),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _part(
+    String field,
+    String text,
+    Future<void> Function() change, {
+    IconData? icon,
+  }) {
+    final flagged = check.contains(field);
+    return ActionChip(
+      key: Key('part-$field'),
+      avatar: icon == null
+          ? null
+          : Icon(
+              icon,
+              size: 16,
+              color: flagged ? NColors.warn : NColors.accent,
+            ),
+      label: Text(text),
+      backgroundColor: flagged ? NColors.warnTint : NColors.surface,
+      side: BorderSide(color: flagged ? NColors.warnBorder : NColors.border),
+      onPressed: change,
+    );
+  }
+
+  Widget _quickConfirm(bool phone) {
+    String? name(String? id) => id == null ? null : book.account(id)?.name;
+    final party = book.parties.where((p) => p.id == d.partyId).firstOrNull;
+    final showCategory = !{
+      TxnType.transfer,
+      TxnType.gotBack,
+      TxnType.borrowed,
+    }.contains(d.type);
+    final showClaim =
+        d.type == TxnType.expense &&
+        d.entity != null &&
+        normalizeName(d.entity!) != 'personal';
+    final parts = <Widget>[
+      _part('type', d.type.label, () async {
+        final t = await _pick('Type', {
+          for (final t in TxnType.values) t: t.label,
+        });
+        if (t != null) touch('type', () => d.type = t);
+      }),
+      if (showCategory && d.category != null)
+        _part('category', d.category!, icon: Icons.label_outline, () async {
+          final c = await _pick('Category', {
+            for (final c in book.categories) c.name: c.name,
+          });
+          if (c != null) touch('category', () => d.category = c);
+        }),
+      _part(
+        'account',
+        d.type == TxnType.transfer
+            ? '${name(d.accountId) ?? '?'} → ${name(d.toAccountId) ?? '?'}'
+            : name(d.accountId) ?? 'Account?',
+        icon: Icons.account_balance_wallet_outlined,
+        () async {
+          final a = await _pick('Account', {
+            for (final a in book.accounts.where((a) => !a.archived))
+              a.id: a.name,
+          });
+          if (a != null) touch('account', () => d.accountId = a);
+        },
+      ),
+      if (d.type != TxnType.transfer && d.entity != null)
+        _part('entity', d.entity!, icon: Icons.business_outlined, () async {
+          final e = await _pick('Company', {
+            for (final e in book.entitiesOn(d.date)) e: e,
+          });
+          if (e != null) touch('entity', () => d.entity = e);
+        }),
+      if (party != null)
+        _part('party', party.name, icon: Icons.person_outline, () async {
+          setState(() => full = true);
+        }),
+      _part('date', dayDate(d.date), icon: Icons.event_outlined, () async {
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: d.date,
+          firstDate: DateTime(2020),
+          lastDate: DateTime(2100),
+        );
+        if (picked != null) touch('date', () => d.date = dateOnly(picked));
+      }),
+      if (showClaim)
+        _part('claim', 'Claim: ${d.claim.label}', icon: Icons.replay, () async {
+          final c = await _pick('Claim back', {
+            for (final c in Claim.values) c: c.label,
+          });
+          if (c != null) touch('claim', () => d.claim = c);
+        }),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '“${widget.heard!.trim()}”',
+                  style: const TextStyle(fontSize: 13, color: NColors.muted),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(false),
+                icon: const Icon(Icons.close, size: 20),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          InkWell(
+            key: const Key('quickAmount'),
+            onTap: () => setState(() => full = true),
+            child: Text(
+              moneyExact(d.amount!),
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (d.description.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(d.description, style: const TextStyle(fontSize: 15)),
+            ),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, runSpacing: 8, children: parts),
+          if (check.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            const Text(
+              'Amber parts are guesses: tap to change, or save if they\'re right.',
+              style: TextStyle(fontSize: 12, color: NColors.warn),
+            ),
+          ],
+          for (final i in issues)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                i.message,
+                style: const TextStyle(color: NColors.warn, fontSize: 13),
+              ),
+            ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              TextButton(
+                key: const Key('moreDetails'),
+                onPressed: () => setState(() => full = true),
+                child: const Text('More details'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    key: const Key('save'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: Size(phone ? 160 : 120, phone ? 48 : 40),
+                    ),
+                    onPressed: saving ? null : save,
+                    child: Text(widget.saveLabel),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

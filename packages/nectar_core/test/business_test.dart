@@ -308,6 +308,15 @@ void main() {
       expect(f.expensesByCategory.first.ownCost, r(1000));
     });
 
+    test('stages and what you keep after tax', () {
+      expect(f.stageOf('proj-p-1'), ProjectStage.invoiced); // money came in
+      final due = f.vendorTdsDue.single;
+      expect(due.amount, r(2000));
+      expect(due.dueBy, DateTime.utc(2026, 11, 7));
+      // cash 41,400 - vendor TDS 2,000 - net GST 5,400 + client TDS 5,000
+      expect(f.keepAfterTax(imp.companies), r(39000));
+    });
+
     test('checks saved sheet figures against its own', () {
       final checks = imp.check();
       expect(checks.where((c) => !c.matches), isEmpty);

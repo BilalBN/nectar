@@ -3,6 +3,7 @@ import 'package:nectar_core/nectar_core.dart';
 
 import '../platform/voice.dart';
 import '../state/app_state.dart';
+import 'business/area.dart';
 import 'entry_editor.dart';
 import 'pages/accounts_page.dart';
 import 'pages/cards_page.dart';
@@ -116,6 +117,7 @@ class _PhoneShellState extends State<PhoneShell> {
 
   @override
   Widget build(BuildContext context) {
+    if (s.businessMode) return PhoneBizShell(state: s);
     // A widget button asked for quick add.
     final ask = s.pendingAdd;
     if (ask != null) {

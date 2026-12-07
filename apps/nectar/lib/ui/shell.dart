@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../state/app_state.dart';
+import 'business/area.dart';
+import 'business/dashboard.dart';
 import 'entry_editor.dart';
 import 'pages/accounts_page.dart';
 import 'pages/cards_page.dart';
@@ -46,6 +48,10 @@ class _ShellState extends State<Shell> {
             quickFocus.requestFocus(),
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
             quickFocus.requestFocus(),
+        // Lock right away, like ⌘L in a password manager.
+        const SingleActivator(LogicalKeyboardKey.keyL, meta: true): () {
+          if (s.lockEnabled) s.lockNow();
+        },
       },
       // Something inside must hold focus for the shortcuts to fire, even
       // before you click anywhere.
@@ -75,25 +81,38 @@ class _ShellState extends State<Shell> {
                                 constraints: const BoxConstraints(
                                   maxWidth: 560,
                                 ),
-                                child: QuickAddBar(
-                                  state: s,
-                                  focusNode: quickFocus,
-                                ),
+                                child: s.businessMode
+                                    ? BizQuickAdd(
+                                        state: s,
+                                        focusNode: quickFocus,
+                                      )
+                                    : QuickAddBar(
+                                        state: s,
+                                        focusNode: quickFocus,
+                                      ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 12),
-                          FilledButton.icon(
-                            key: const Key('newEntry'),
-                            onPressed: () => EntryEditor.show(
-                              context,
+                          if (s.businessMode)
+                            BizAddButton(
                               state: s,
-                              draft: Draft(text: '', date: s.today),
-                              onSave: s.saveDraft,
+                              projectId: s.bizPage == BizSection.projects
+                                  ? s.openProjectId
+                                  : null,
+                            )
+                          else
+                            FilledButton.icon(
+                              key: const Key('newEntry'),
+                              onPressed: () => EntryEditor.show(
+                                context,
+                                state: s,
+                                draft: Draft(text: '', date: s.today),
+                                onSave: s.saveDraft,
+                              ),
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Add entry'),
                             ),
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Add entry'),
-                          ),
                           if (s.saveError != null)
                             Padding(
                               padding: const EdgeInsets.only(left: 12),
@@ -108,7 +127,7 @@ class _ShellState extends State<Shell> {
                         ],
                       ),
                     ),
-                    Expanded(child: _page(s)),
+                    Expanded(child: s.businessMode ? bizPage(s) : _page(s)),
                   ],
                 ),
               ),
@@ -139,8 +158,51 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget bizItem(BizSection p, String label, IconData icon) {
+      final on = state.bizPage == p;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Material(
+          color: on ? NColors.surface : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: on
+                ? const BorderSide(color: NColors.border)
+                : BorderSide.none,
+          ),
+          child: InkWell(
+            key: Key('biznav-${p.name}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => state.goBiz(p),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: on ? NColors.accent : NColors.muted,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     Widget item(Section p, String label, IconData icon, {int? badge}) {
-      final on = state.page == p;
+      final on = !state.businessMode && state.page == p;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
         child: Material(
@@ -154,7 +216,10 @@ class _Sidebar extends StatelessWidget {
           child: InkWell(
             key: Key('nav-${p.name}'),
             borderRadius: BorderRadius.circular(8),
-            onTap: () => state.go(p),
+            onTap: () async {
+              if (state.businessMode) await state.setBusinessMode(false);
+              state.go(p);
+            },
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               child: Row(
@@ -212,27 +277,48 @@ class _Sidebar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Padding(
-            padding: EdgeInsets.fromLTRB(10, 0, 10, 16),
+            padding: EdgeInsets.fromLTRB(10, 0, 10, 12),
             child: Text(
               'Nectar',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
           ),
-          item(Section.home, 'Home', Icons.home_outlined),
-          item(Section.ledger, 'Ledger', Icons.list_alt_outlined),
-          item(Section.accounts, 'Accounts', Icons.account_balance_outlined),
-          item(Section.cards, 'Cards', Icons.credit_card_outlined),
-          item(Section.dues, 'Dues', Icons.swap_horiz),
-          item(Section.claims, 'Claims', Icons.receipt_long_outlined),
-          item(Section.categories, 'Categories', Icons.donut_large_outlined),
-          item(
-            Section.review,
-            'Needs review',
-            Icons.rule_outlined,
-            badge: reviewCount,
-          ),
-          item(Section.settings, 'Settings', Icons.settings_outlined),
+          ModeSwitch(state: state),
+          const SizedBox(height: 12),
+          if (state.businessMode) ...[
+            for (final (p, label, icon) in bizNav) bizItem(p, label, icon),
+            item(Section.settings, 'Settings', Icons.settings_outlined),
+          ] else ...[
+            item(Section.home, 'Home', Icons.home_outlined),
+            item(Section.ledger, 'Ledger', Icons.list_alt_outlined),
+            item(Section.accounts, 'Accounts', Icons.account_balance_outlined),
+            item(Section.cards, 'Cards', Icons.credit_card_outlined),
+            item(Section.dues, 'Dues', Icons.swap_horiz),
+            item(Section.claims, 'Claims', Icons.receipt_long_outlined),
+            item(Section.categories, 'Categories', Icons.donut_large_outlined),
+            item(
+              Section.review,
+              'Needs review',
+              Icons.rule_outlined,
+              badge: reviewCount,
+            ),
+            item(Section.settings, 'Settings', Icons.settings_outlined),
+          ],
           const Spacer(),
+          if (state.lockEnabled)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton.icon(
+                key: const Key('lockButton'),
+                onPressed: state.lockNow,
+                icon: const Icon(Icons.lock_outline, size: 18),
+                label: const Text('Lock  ⌘L'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: NColors.ink,
+                  side: const BorderSide(color: NColors.border),
+                ),
+              ),
+            ),
           const Divider(),
           const SizedBox(height: 10),
           Padding(

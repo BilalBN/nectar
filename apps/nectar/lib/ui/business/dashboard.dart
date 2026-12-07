@@ -7,12 +7,13 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'common.dart';
 import 'forms.dart';
+import 'area.dart';
 import 'import_sheet.dart';
+import 'pages.dart';
 
 /// Ledger-link suggestions that want a decision.
-int openLinkCount(AppState s) => suggestLinks(s.book!).where(
-  (x) => x.kind != LinkKind.linked,
-).length;
+int openLinkCount(AppState s) =>
+    suggestLinks(s.book!).where((x) => x.kind != LinkKind.linked).length;
 
 /// "Add" menu used on several business pages.
 class BizAddButton extends StatelessWidget {
@@ -75,6 +76,10 @@ class BizDashboard extends StatelessWidget {
       return ListView(
         padding: pad,
         children: [
+          if (isNarrow(context)) ...[
+            ModeSwitch(state: s),
+            const SizedBox(height: 14),
+          ],
           const PageHeader(
             'Business',
             subtitle: 'Projects, vendors, clients and the money between them',
@@ -120,20 +125,29 @@ class BizDashboard extends StatelessWidget {
     }
 
     final f = s.biz;
-    final companies = f.byCompany(s.bizCompanies).where((c) => c.count > 0);
-    final owing =
-        f.projects.values.where((p) => p.clientBalance > 100).toList()
-          ..sort((a, b) => b.clientBalance.compareTo(a.clientBalance));
+    final companies = s.bizCompanies;
+    final narrow = isNarrow(context);
+    final owing = f.projects.values.where((p) => p.clientBalance > 100).toList()
+      ..sort((a, b) => b.clientBalance.compareTo(a.clientBalance));
     final links = openLinkCount(s);
-    final net = f.netGst(s.bizCompanies);
+    final keep = f.keepAfterTax(companies);
+    final byStage = <ProjectStage, int>{
+      for (final p in b.projects) f.stageOf(p.id): 0,
+    };
+    for (final p in b.projects) {
+      final st = f.stageOf(p.id);
+      byStage[st] = byStage[st]! + 1;
+    }
 
     return ListView(
       padding: pad,
       children: [
+        if (narrow) ...[ModeSwitch(state: s), const SizedBox(height: 14)],
         PageHeader(
           'Business',
-          subtitle: 'All companies · ${b.projects.length} projects',
-          actions: [BizAddButton(state: s)],
+          subtitle:
+              '${b.projects.length} projects · '
+              '${f.activeProjects} active',
         ),
         if (links > 0) ...[
           Panel(
@@ -163,101 +177,138 @@ class BizDashboard extends StatelessWidget {
         TileGrid(
           tiles: [
             StatTile(
-              label: 'Active projects',
-              value: '${f.activeProjects}',
-              footnote: muted('${f.completedProjects} completed'),
+              key: const Key('clientsOwe'),
+              label: 'To collect from clients',
+              value: money(f.clientsOwe),
+              warn: f.clientsOwe > 0,
+              footnote: Text('${owing.length} projects waiting'),
               onTap: () => s.goBiz(BizSection.projects),
             ),
             StatTile(
-              label: 'Total selling price',
-              value: money(f.selling),
-              footnote: muted('Vendor cost ${money(f.cost)}'),
-            ),
-            StatTile(
-              label: 'Margin',
-              value: money(f.margin),
-              footnote: muted(
-                '${pct(f.marginPct)} · after expenses ${money(f.netMargin)}',
-              ),
-            ),
-            StatTile(
-              label: 'Pending scope (quoted, deferred)',
-              value: money(f.pendingScope),
-            ),
-            StatTile(
-              key: const Key('clientsOwe'),
-              label: 'Clients still owe you',
-              value: money(f.clientsOwe),
-              warn: f.clientsOwe > 0,
-            ),
-            StatTile(
-              label: 'You still owe vendors',
+              label: 'To pay vendors',
               value: money(f.vendorsOwed),
+              footnote: Text('Paid so far ${money(f.paidVendorsGross)}'),
               onTap: () => s.goBiz(BizSection.vendors),
             ),
             StatTile(
-              label: 'Held by third parties',
-              value: money(f.heldByThirdParties),
-              onTap: () => s.goBiz(BizSection.accounts),
+              label: 'Cash from projects',
+              value: money(f.cashProfit),
+              footnote: const Text('In from clients, less paid out'),
+              onTap: () => s.goBiz(BizSection.money),
             ),
             StatTile(
-              label: 'Cash profit so far',
-              value: moneyExact(f.cashProfit),
-              footnote: muted('Received less vendors and expenses'),
+              key: const Key('keepAfterTax'),
+              label: 'What you\'ll keep after tax',
+              value: money(keep),
+              footnote: const Text('Once GST and TDS settle'),
+              onTap: () => s.goBiz(BizSection.tax),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        TwoUp(
-          Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionTitle('Cash vs paper'),
-                KeyValue('Profit on paper (margin)', MoneyText(f.margin)),
-                KeyValue('Cash received from clients', MoneyText(f.received)),
-                KeyValue(
-                  'Cash paid to vendors (net of TDS)',
-                  MoneyText(f.paidVendorsNet),
+        TaxSummary(state: s),
+        const SizedBox(height: 16),
+        Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionTitle(
+                'Projects',
+                trailing: TextButton(
+                  onPressed: () => s.goBiz(BizSection.projects),
+                  child: const Text('All projects'),
                 ),
-                KeyValue('Expenses paid', MoneyText(f.expenses, exact: true)),
-                KeyValue(
-                  'Cash profit so far',
-                  MoneyText(f.cashProfit, exact: true),
-                  strong: true,
-                ),
-              ],
-            ),
-          ),
-          Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SectionTitle(
-                  'GST and TDS',
-                  trailing: TextButton(
-                    onPressed: () => s.goBiz(BizSection.tax),
-                    child: const Text('Details'),
-                  ),
-                ),
-                KeyValue('Net GST position', MoneyText(net)),
-                KeyValue(
-                  'Unrecoverable GST (a cost)',
-                  MoneyText(f.unrecoverableGst(s.bizCompanies)),
-                ),
-                KeyValue('TDS held from vendors', MoneyText(f.tdsHeld)),
-                KeyValue(
-                  'TDS clients deducted (yours)',
-                  MoneyText(f.tdsClaimable),
-                ),
-                KeyValue(
-                  'TDS credited to third parties',
-                  MoneyText(f.tdsCreditedToOthers),
-                ),
-              ],
-            ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final st in [
+                    ...ProjectStage.flow,
+                    ProjectStage.cancelled,
+                  ])
+                    if ((byStage[st] ?? 0) > 0)
+                      Chip2.quiet('${st.label} ${byStage[st]}'),
+                ],
+              ),
+              const SizedBox(height: 10),
+              KeyValue(
+                'Selling price, approved work',
+                Text('${money(f.selling)} · margin ${pct(f.marginPct)}'),
+              ),
+              KeyValue('Estimates not yet approved', MoneyText(f.pendingScope)),
+              KeyValue(
+                'Money held by third parties',
+                MoneyText(f.heldByThirdParties),
+              ),
+            ],
           ),
         ),
+        if (owing.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Panel(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: SectionTitle('Waiting on clients'),
+                ),
+                for (final p in owing)
+                  InkWell(
+                    onTap: () =>
+                        s.goBiz(BizSection.projects, project: p.project.id),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${p.project.code} · ${p.project.name}',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 6,
+                                  children: [
+                                    Chip2.entity(p.project.company ?? '-'),
+                                    payStatusChip(p.payStatus),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              MoneyText(p.clientBalance, bold: true),
+                              Text(
+                                'of ${money(p.expected)}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: NColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Panel(
           padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
@@ -273,22 +324,19 @@ class BizDashboard extends StatelessWidget {
                   'Company',
                   'Projects',
                   'Selling',
-                  'Margin',
-                  'Received',
-                  'Client owes',
-                  'Vendors owed',
-                  'Net margin',
+                  'To collect',
+                  'To pay vendors',
+                  'Profit after expenses',
                 ],
-                numeric: const {1, 2, 3, 4, 5, 6, 7},
-                flex: const [3, 2, 3, 3, 3, 3, 3, 3],
+                numeric: const {1, 2, 3, 4, 5},
+                flex: const [3, 2, 3, 3, 3, 3],
                 rows: [
-                  for (final c in companies)
+                  for (final c
+                      in f.byCompany(companies).where((c) => c.count > 0))
                     [
                       Chip2.entity(c.company),
                       Text('${c.count}'),
                       MoneyText(c.selling),
-                      Text('${money(c.margin)} · ${pct(c.marginPct)}'),
-                      MoneyText(c.received),
                       MoneyText(c.clientBalance),
                       MoneyText(c.vendorBalance),
                       MoneyText(c.netMargin),
@@ -296,108 +344,6 @@ class BizDashboard extends StatelessWidget {
                 ],
               ),
             ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (owing.isNotEmpty)
-          Panel(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: SectionTitle('Waiting on clients'),
-                ),
-                BizTable(
-                  columns: const ['Project', 'Expected', 'Received', 'Still to come', 'Status'],
-                  numeric: const {1, 2, 3},
-                  onTap: (i) => s.goBiz(
-                    BizSection.projects,
-                    project: owing[i].project.id,
-                  ),
-                  rows: [
-                    for (final p in owing)
-                      [
-                        Text(
-                          '${p.project.code} · ${p.project.name}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        MoneyText(p.expected),
-                        MoneyText(p.received),
-                        MoneyText(p.clientBalance, bold: true),
-                        payStatusChip(p.payStatus),
-                      ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        const SizedBox(height: 16),
-        TwoUp(
-          Panel(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: SectionTitle('Money by account'),
-                ),
-                BizTable(
-                  columns: const ['Account', 'Tracked'],
-                  numeric: const {1},
-                  onTap: (_) => s.goBiz(BizSection.accounts),
-                  rows: [
-                    for (final a in f.accounts.values)
-                      [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                a.account.name,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (a.account.isThirdParty) ...[
-                              const SizedBox(width: 6),
-                              const Chip2.warn('Third party'),
-                            ],
-                          ],
-                        ),
-                        MoneyText(a.tracked, exact: true),
-                      ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Panel(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: SectionTitle('Expenses by category'),
-                ),
-                BizTable(
-                  columns: const ['Category', 'Total', 'Billed on', 'Your cost'],
-                  numeric: const {1, 2, 3},
-                  rows: [
-                    for (final c in f.expensesByCategory.where(
-                      (c) => c.total != 0,
-                    ))
-                      [
-                        Text(c.category),
-                        MoneyText(c.total, exact: true),
-                        MoneyText(c.billable, exact: true),
-                        MoneyText(c.ownCost, exact: true),
-                      ],
-                  ],
-                ),
-              ],
-            ),
           ),
         ),
       ],

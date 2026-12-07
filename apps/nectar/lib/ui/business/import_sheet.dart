@@ -104,8 +104,10 @@ class _BusinessImportSheetState extends State<BusinessImportSheet> {
               for (final c in bad)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('${c.label}: sheet ${c.show(c.sheet)}, '
-                      'Nectar ${c.show(c.nectar)}'),
+                  child: Text(
+                    '${c.label}: sheet ${c.show(c.sheet)}, '
+                    'Nectar ${c.show(c.nectar)}',
+                  ),
                 ),
               TextButton(
                 onPressed: () => setState(() => showAll = !showAll),

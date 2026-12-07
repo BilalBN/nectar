@@ -51,8 +51,13 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
-    expect(find.text('New entry'), findsOneWidget);
+    // Understood in full: one line to check.
     expect(find.text('“chai 40 on octane”'), findsOneWidget);
+    expect(find.text('₹40'), findsOneWidget);
+    expect(find.byKey(const Key('part-category')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('moreDetails')));
+    await tester.pumpAndSettle();
+    expect(find.text('New entry'), findsOneWidget);
     final amount = tester.widget<TextField>(find.byKey(const Key('amount')));
     expect(amount.controller!.text, '40');
     expect(find.text('SBI Octane CC'), findsWidgets);

@@ -966,45 +966,55 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
                 number: true,
                 fieldKey: const Key('receiptAmount'),
               ),
-              LabeledField(
-                label: 'Invoice amount before GST',
-                controller: base,
-                number: true,
-                help:
-                    'Left empty, Nectar works it out from the amount, '
-                    'GST and TDS.',
-              ),
-              Row(
+              TaxFold(
+                summary: x == null
+                    ? 'GST and TDS from the project'
+                    : 'Invoice ${moneyExact(x.invoiceBase)} + GST ${moneyExact(x.gst)}'
+                          ' - TDS ${moneyExact(x.tds)}'
+                          '${x.variance == 0 ? '' : ' · ${moneyExact(x.variance)} off'}',
                 children: [
-                  Expanded(
-                    child: LabeledField(
-                      label:
-                          'GST % (project: ${pct(project?.clientGstPct ?? 0)})',
-                      controller: gst,
-                      number: true,
-                    ),
+                  LabeledField(
+                    label: 'Invoice amount before GST',
+                    controller: base,
+                    number: true,
+                    help:
+                        'Left empty, Nectar works it out from the amount, '
+                        'GST and TDS.',
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: LabeledField(
-                      label: 'TDS % (project: ${pct(project?.tdsPct ?? 0)})',
-                      controller: tds,
-                      number: true,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: LabeledField(
+                          label:
+                              'GST % (project: ${pct(project?.clientGstPct ?? 0)})',
+                          controller: gst,
+                          number: true,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: LabeledField(
+                          label:
+                              'TDS % (project: ${pct(project?.tdsPct ?? 0)})',
+                          controller: tds,
+                          number: true,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (x != null)
+                    Preview([
+                      ('Invoice before GST', moneyExact(x.invoiceBase)),
+                      ('GST', moneyExact(x.gst)),
+                      ('TDS the client kept', moneyExact(x.tds)),
+                      ('Expected in the bank', moneyExact(x.netExpected)),
+                      ('Difference from what came', moneyExact(x.variance)),
+                    ]),
                 ],
               ),
             ],
           ),
         ),
-        if (x != null)
-          Preview([
-            ('Invoice before GST', moneyExact(x.invoiceBase)),
-            ('GST', moneyExact(x.gst)),
-            ('TDS the client kept', moneyExact(x.tds)),
-            ('Expected in the bank', moneyExact(x.netExpected)),
-            ('Difference from what came', moneyExact(x.variance)),
-          ]),
         LabeledPicker<String?>(
           label: 'Received into',
           value: accountId,
@@ -1245,8 +1255,8 @@ class _PaymentEditorState extends State<_PaymentEditor> {
             children: [
               SegmentedButton<bool>(
                 segments: const [
-                  ButtonSegment(value: true, label: Text('Amount paid (bank)')),
-                  ButtonSegment(value: false, label: Text('Base before GST')),
+                  ButtonSegment(value: true, label: Text('Paid (bank)')),
+                  ButtonSegment(value: false, label: Text('Before GST')),
                 ],
                 selected: {byNet},
                 onSelectionChanged: (v) => setState(() => byNet = v.single),
@@ -1276,36 +1286,44 @@ class _PaymentEditorState extends State<_PaymentEditor> {
                   ],
                 ],
               ),
-              Row(
+              TaxFold(
+                summary: x == null
+                    ? 'GST ${gst.text}% · TDS ${tds.text}%'
+                    : 'Bill ${moneyExact(x.gross)} (GST ${moneyExact(x.gst)})'
+                          '${x.tds == 0 ? '' : ' · you hold TDS ${moneyExact(x.tds)}'}',
                 children: [
-                  Expanded(
-                    child: LabeledField(
-                      label: 'GST %',
-                      controller: gst,
-                      number: true,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: LabeledField(
+                          label: 'GST %',
+                          controller: gst,
+                          number: true,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: LabeledField(
+                          label: 'TDS you hold %',
+                          controller: tds,
+                          number: true,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: LabeledField(
-                      label: 'TDS you hold %',
-                      controller: tds,
-                      number: true,
-                    ),
-                  ),
+                  if (x != null)
+                    Preview([
+                      ('Base', moneyExact(x.base)),
+                      ('GST', moneyExact(x.gst)),
+                      ('Gross (counts against the line)', moneyExact(x.gross)),
+                      ('TDS you hold', moneyExact(x.tds)),
+                      ('Paid from the bank', moneyExact(x.net)),
+                    ]),
                 ],
               ),
             ],
           ),
         ),
-        if (x != null)
-          Preview([
-            ('Base', moneyExact(x.base)),
-            ('GST', moneyExact(x.gst)),
-            ('Gross (counts against the line)', moneyExact(x.gross)),
-            ('TDS you hold', moneyExact(x.tds)),
-            ('Paid from the bank', moneyExact(x.net)),
-          ]),
         LabeledPicker<String?>(
           label: 'Paid from',
           value: accountId,
@@ -1610,20 +1628,22 @@ Future<void> showDocEditor(
   AppState state, {
   BizDocument? doc,
   required String projectId,
-}) => showFormSheet(context, _DocEditor(state, doc, projectId));
+  DocType? type,
+}) => showFormSheet(context, _DocEditor(state, doc, projectId, type));
 
 class _DocEditor extends StatefulWidget {
-  const _DocEditor(this.state, this.d, this.projectId);
+  const _DocEditor(this.state, this.d, this.projectId, this.type);
   final AppState state;
   final BizDocument? d;
   final String projectId;
+  final DocType? type;
   @override
   State<_DocEditor> createState() => _DocEditorState();
 }
 
 class _DocEditorState extends State<_DocEditor> {
   late final d = widget.d;
-  late DocType type = d?.type ?? DocType.quote;
+  late DocType type = d?.type ?? widget.type ?? DocType.quote;
   late DateTime? date = d?.date ?? widget.state.today;
   late String? vendorId = d?.vendorId;
   late final number = TextEditingController(text: d?.number ?? '');
@@ -1695,6 +1715,36 @@ class _DocEditorState extends State<_DocEditor> {
       context,
       onSave: save,
       onDelete: d == null ? null : delete,
+    ),
+  );
+}
+
+/// GST and TDS, folded away until you need them. The summary line says
+/// what Nectar worked out.
+class TaxFold extends StatelessWidget {
+  const TaxFold({super.key, required this.summary, required this.children});
+  final String summary;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Material(
+      color: NColors.field,
+      borderRadius: BorderRadius.circular(8),
+      child: ExpansionTile(
+        key: const Key('taxFold'),
+        shape: const Border(),
+        collapsedShape: const Border(),
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        title: const Text('Tax details', style: TextStyle(fontSize: 13)),
+        subtitle: Text(
+          summary,
+          style: const TextStyle(fontSize: 12, color: NColors.muted),
+        ),
+        children: children,
+      ),
     ),
   );
 }

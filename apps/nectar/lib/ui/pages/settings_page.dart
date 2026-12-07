@@ -9,6 +9,7 @@ import '../format.dart';
 import '../sync_panel.dart';
 import '../../platform/voice.dart';
 import '../theme.dart';
+import '../business/import_sheet.dart';
 import 'home_page.dart';
 import '../widgets.dart';
 
@@ -56,6 +57,40 @@ class SettingsPage extends StatelessWidget {
       children: [
         const PageHeader('Settings'),
         SyncPanel(state: state),
+        const SizedBox(height: 16),
+        Panel(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Business',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      state.book!.business.isEmpty
+                          ? 'Bring in your Business Project Tracker (.xlsx). Nectar checks every figure before saving.'
+                          : '${state.book!.business.projects.length} projects. Importing the tracker again replaces them.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: NColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              OutlinedButton(
+                key: const Key('settingsBizImport'),
+                onPressed: () => importBusinessSheet(context, state),
+                child: const Text('Import tracker'),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         Panel(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

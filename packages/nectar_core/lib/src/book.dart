@@ -133,6 +133,7 @@ class NectarBook {
   /// Your name as banks write it ("Bilal Bin Nazar"), to recognise money
   /// moving between your own accounts in statements.
   final List<String> ownerNames;
+
   /// Projects, vendors, client and vendor payments (the business side).
   BusinessBook business;
 
