@@ -95,6 +95,15 @@ class TxnRow extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 12),
                   child: Chip2.entity(t.entity),
                 ),
+              if (t.business != null)
+                const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Chip2(
+                    'Business',
+                    fg: NColors.biz,
+                    bg: NColors.bizTint,
+                  ),
+                ),
               // On a phone one chip says both: "CAX · claim".
               if (t.claim == Claim.toClaim)
                 Padding(

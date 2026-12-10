@@ -175,7 +175,7 @@ Map<String, Object?> vendorPaymentToJson(VendorPayment p) => _clean({
 
 VendorPayment vendorPaymentFromJson(Map<String, Object?> j) => VendorPayment(
   id: j['id'] as String,
-  projectId: j['project'] as String,
+  projectId: j['project'] as String?,
   date: _pd(j['date'] as String),
   vendorId: j['vendor'] as String,
   lineId: j['line'] as String?,
@@ -250,6 +250,7 @@ Map<String, Object?> bizDocToJson(BizDocument d) => _clean({
   'amount': d.amount,
   'vendor': d.vendorId,
   'notes': d.notes,
+  'due': d.dueDate == null ? null : _d(d.dueDate!),
 });
 
 BizDocument bizDocFromJson(Map<String, Object?> j) => BizDocument(
@@ -261,6 +262,7 @@ BizDocument bizDocFromJson(Map<String, Object?> j) => BizDocument(
   amount: j['amount'] as int?,
   vendorId: j['vendor'] as String?,
   notes: j['notes'] as String?,
+  dueDate: _opd(j['due']),
 );
 
 Map<String, Object?> bizMetaToJson(BusinessBook b) => {

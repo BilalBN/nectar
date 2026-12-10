@@ -8,35 +8,36 @@ import '../theme.dart';
 import 'dashboard.dart';
 import 'forms.dart';
 import 'pages.dart';
+import 'inbox.dart';
 import 'projects.dart';
 
-/// Personal | Business.
+/// Personal | Business, as a sliding switch. The thumb slides across and
+/// takes the side's colour: green for personal, deep blue for business.
 class ModeSwitch extends StatelessWidget {
   const ModeSwitch({super.key, required this.state});
   final AppState state;
 
+  static const _speed = Duration(milliseconds: 260);
+
   @override
   Widget build(BuildContext context) {
     final biz = state.businessMode;
-    Widget half(String label, bool on, bool toBiz) => Expanded(
+    Widget label(String text, bool on, bool toBiz) => Expanded(
       child: GestureDetector(
         key: Key(toBiz ? 'modeBusiness' : 'modePersonal'),
+        behavior: HitTestBehavior.opaque,
         onTap: () => state.setBusinessMode(toBiz),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+        child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 7),
-          decoration: BoxDecoration(
-            color: on ? NColors.surface : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            border: on ? Border.all(color: NColors.border) : null,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-              color: on ? NColors.ink : NColors.muted,
+          child: Center(
+            child: AnimatedDefaultTextStyle(
+              duration: _speed,
+              style: DefaultTextStyle.of(context).style.copyWith(
+                fontSize: 13,
+                fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                color: on ? Colors.white : NColors.muted,
+              ),
+              child: Text(text),
             ),
           ),
         ),
@@ -48,11 +49,55 @@ class ModeSwitch extends StatelessWidget {
         color: NColors.field,
         borderRadius: BorderRadius.circular(9),
       ),
-      child: Row(
-        children: [half('Personal', !biz, false), half('Business', biz, true)],
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedAlign(
+              duration: _speed,
+              curve: Curves.easeOutCubic,
+              alignment: biz ? Alignment.centerRight : Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: 0.5,
+                heightFactor: 1,
+                child: AnimatedContainer(
+                  duration: _speed,
+                  decoration: BoxDecoration(
+                    color: biz ? NColors.biz : NColors.accent,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              label('Personal', !biz, false),
+              label('Business', biz, true),
+            ],
+          ),
+        ],
       ),
     );
   }
+}
+
+/// Fades between the personal and business sides.
+class ModeFade extends StatelessWidget {
+  const ModeFade({super.key, required this.business, required this.child});
+  final bool business;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 240),
+    switchInCurve: Curves.easeOut,
+    switchOutCurve: Curves.easeIn,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: Alignment.topCenter,
+      children: [...previous, ?current],
+    ),
+    child: KeyedSubtree(key: ValueKey(business), child: child),
+  );
 }
 
 /// Sidebar entries for the business side.
@@ -63,7 +108,7 @@ const bizNav = <(BizSection, String, IconData)>[
   (BizSection.money, 'Money in and out', Icons.swap_vert),
   (BizSection.tax, 'GST and TDS', Icons.account_balance_outlined),
   (BizSection.accounts, 'Accounts', Icons.savings_outlined),
-  (BizSection.links, 'Ledger links', Icons.link),
+  (BizSection.toTag, 'To tag', Icons.sell_outlined),
 ];
 
 Widget bizPage(AppState s) => switch (s.bizPage) {
@@ -73,7 +118,7 @@ Widget bizPage(AppState s) => switch (s.bizPage) {
   BizSection.money => MoneyPage(state: s),
   BizSection.tax => TaxPage(state: s),
   BizSection.accounts => BizAccountsPage(state: s),
-  BizSection.links => LinksPage(state: s),
+  BizSection.toTag => ToTagPage(state: s),
 };
 
 /// "Paid Mahesh 10k for IBM from HDFC": opens the right form, filled in,
@@ -81,7 +126,7 @@ Widget bizPage(AppState s) => switch (s.bizPage) {
 Future<void> openBizDraft(BuildContext context, AppState s, String text) async {
   if (text.trim().isEmpty) return;
   final date = s.quick.parse(text).date;
-  final d = parseBizEntry(text, s.book!.business, date: date);
+  final d = parseBizEntry(text, s.bizBook, date: date);
   switch (d.kind) {
     case MovementKind.receipt:
       await showReceiptEditor(context, s, draft: d);
@@ -126,11 +171,7 @@ class _BizQuickAddState extends State<BizQuickAdd> {
     textInputAction: TextInputAction.go,
     decoration: InputDecoration(
       hintText: 'Paid Mahesh 10k for IBM from HDFC',
-      prefixIcon: const Icon(
-        Icons.work_outline,
-        size: 20,
-        color: NColors.accent,
-      ),
+      prefixIcon: const Icon(Icons.work_outline, size: 20, color: NColors.biz),
       suffixIcon: IconButton(
         tooltip: 'Open the form',
         icon: const Icon(Icons.keyboard_return, size: 20),
@@ -145,7 +186,11 @@ class _BizQuickAddState extends State<BizQuickAdd> {
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: NColors.border),
+        borderSide: const BorderSide(color: Color(0xFFC9D3EC)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: NColors.biz, width: 1.5),
       ),
     ),
   );
@@ -190,7 +235,7 @@ class _PhoneBizShellState extends State<PhoneBizShell> {
               ('transfer', Icons.swap_horiz, 'Transfer between accounts'),
             ])
               ListTile(
-                leading: Icon(icon, color: NColors.accent),
+                leading: Icon(icon, color: NColors.biz),
                 title: Text(label),
                 onTap: () => Navigator.of(ctx).pop(id),
               ),
@@ -275,30 +320,36 @@ class _PhoneBizShellState extends State<PhoneBizShell> {
           : NavigationBar(
               height: 64,
               selectedIndex: i,
+              indicatorColor: NColors.bizTint,
               onDestinationSelected: (n) {
                 if (n == 4) return setState(() => more = true);
                 setState(() => more = false);
                 s.goBiz(_tabs[n]);
               },
-              destinations: const [
-                NavigationDestination(
+              destinations: [
+                const NavigationDestination(
                   icon: Icon(Icons.space_dashboard_outlined),
                   label: 'Home',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.work_outline),
                   label: 'Projects',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.swap_vert),
                   label: 'Money',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.groups_outlined),
                   label: 'Vendors',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.more_horiz),
+                  icon: Badge(
+                    isLabelVisible: s.bizTodo.count > 0,
+                    label: Text('${s.bizTodo.count}'),
+                    backgroundColor: NColors.biz,
+                    child: const Icon(Icons.more_horiz),
+                  ),
                   label: 'More',
                 ),
               ],
@@ -331,7 +382,17 @@ class _BizMore extends StatelessWidget {
                 key: Key('bizmore-${p.name}'),
                 leading: Icon(icon, color: NColors.muted),
                 title: Text(label),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (p == BizSection.toTag && state.bizTodo.count > 0)
+                      Badge(
+                        label: Text('${state.bizTodo.count}'),
+                        backgroundColor: NColors.biz,
+                      ),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
                 onTap: () => onPick(p),
               ),
             ListTile(

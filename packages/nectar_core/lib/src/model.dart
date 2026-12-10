@@ -225,23 +225,95 @@ class Party {
   );
 }
 
-/// Optional business details on a transaction (Phase 2 fills these in).
-class BusinessInfo {
-  const BusinessInfo({
+/// What a business-tagged ledger entry is.
+enum BizTagKind { vendorPayment, receipt, expense }
+
+/// Marks a ledger entry as business money: a vendor payment, a client's
+/// payment or a project expense. The business side reads these, so money
+/// through your own accounts is written down once.
+class BizTag {
+  const BizTag({
+    required this.kind,
     this.projectId,
-    this.vendor,
-    this.documentNo,
-    this.base,
-    this.gstRate,
-    this.tdsRate,
+    this.vendorId,
+    this.lineId,
+    this.gstPct = 0,
+    this.tdsPct = 0,
+    this.invoiceBase,
+    this.billable = false,
+    this.expenseCategory,
+    this.milestone,
+    this.docNo,
+    this.wasType,
   });
 
+  final BizTagKind kind;
+
+  /// Null for a vendor advance not yet tied to a project.
   final String? projectId;
-  final String? vendor;
-  final String? documentNo;
-  final Paise? base;
-  final double? gstRate;
-  final double? tdsRate;
+  final String? vendorId;
+  final String? lineId;
+
+  /// Vendor payment: their GST and the TDS you held. Receipt: the GST on
+  /// your invoice and the TDS the client cut.
+  final double gstPct;
+  final double tdsPct;
+
+  /// Receipt only: the invoice amount before GST (worked out when empty).
+  final Paise? invoiceBase;
+  final bool billable;
+  final String? expenseCategory;
+  final String? milestone;
+
+  /// Invoice number (yours or the vendor's).
+  final String? docNo;
+
+  /// The entry's type before you said it was for business (e.g. Lent), so
+  /// it can go back.
+  final TxnType? wasType;
+
+  BizTag copyWith({
+    BizTagKind? kind,
+    String? projectId,
+    String? vendorId,
+    String? lineId,
+    bool clearProject = false,
+    bool clearLine = false,
+    double? gstPct,
+    double? tdsPct,
+    Paise? invoiceBase,
+    bool? billable,
+    String? expenseCategory,
+    String? milestone,
+    String? docNo,
+    TxnType? wasType,
+  }) => BizTag(
+    kind: kind ?? this.kind,
+    projectId: clearProject ? null : projectId ?? this.projectId,
+    vendorId: vendorId ?? this.vendorId,
+    lineId: clearLine ? null : lineId ?? this.lineId,
+    gstPct: gstPct ?? this.gstPct,
+    tdsPct: tdsPct ?? this.tdsPct,
+    invoiceBase: invoiceBase ?? this.invoiceBase,
+    billable: billable ?? this.billable,
+    expenseCategory: expenseCategory ?? this.expenseCategory,
+    milestone: milestone ?? this.milestone,
+    docNo: docNo ?? this.docNo,
+    wasType: wasType ?? this.wasType,
+  );
+}
+
+/// The amount before GST, from what left the bank: net = base + GST - TDS,
+/// each rounded to the rupee.
+Paise baseFromNet(Paise net, double gst, double tds) {
+  Paise round(num p) => ((p / 100).round()) * 100;
+  var base = round(net / (1 + gst - tds));
+  for (final d in const [0, 100, -100, 200, -200, 300, -300]) {
+    final b = base + d;
+    if (b + round(b * gst) - round(b * tds) == net) return b;
+  }
+  // Paise-level amounts: keep it exact rather than rounded.
+  return (net / (1 + gst - tds)).round();
 }
 
 class Txn {
@@ -286,7 +358,9 @@ class Txn {
 
   /// Where this row lives in a sheet, e.g. "Log!255", for two-way sync.
   final String? sheetRef;
-  final BusinessInfo? business;
+
+  /// Set when this is business money (see [BizTag]).
+  final BizTag? business;
 
   Txn copyWith({
     DateTime? date,
@@ -302,6 +376,8 @@ class Txn {
     String? notes,
     TxnSource? source,
     String? sheetRef,
+    BizTag? business,
+    bool clearBusiness = false,
   }) => Txn(
     id: id,
     date: date ?? this.date,
@@ -317,7 +393,7 @@ class Txn {
     notes: notes ?? this.notes,
     source: source ?? this.source,
     sheetRef: sheetRef ?? this.sheetRef,
-    business: business,
+    business: clearBusiness ? null : business ?? this.business,
   );
 }
 

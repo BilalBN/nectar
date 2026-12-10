@@ -141,15 +141,19 @@ class VendorFigures {
     this.approvedLines,
     this.cost,
     this.payable,
-    this.paid,
-  );
+    this.paid, {
+    this.advances = 0,
+  });
   final Vendor vendor;
   final int approvedLines;
   final Paise cost, payable;
 
   /// Paid against all of this vendor's lines, approved or not.
   final Paise paid;
-  Paise get balance => payable - paid;
+
+  /// Paid to them but not yet tied to a line (gross).
+  final Paise advances;
+  Paise get balance => payable - paid - advances;
 }
 
 class BizAccountFigures {
@@ -298,6 +302,13 @@ class BusinessFigures {
         approved.fold(0, (a, l) => a + l.cost),
         approved.fold(0, (a, l) => a + l.payable),
         ls.fold(0, (a, l) => a + f.lines[l.id]!.paid),
+        advances: b.payments
+            .where(
+              (p) =>
+                  p.vendorId == v.id &&
+                  (p.lineId == null || b.line(p.lineId) == null),
+            )
+            .fold(0, (a, p) => a + p.gross),
       );
     }
 
@@ -338,6 +349,36 @@ class BusinessFigures {
     if (f.selling > 0 || p.status.isActive) return ProjectStage.approved;
     return ProjectStage.estimate;
   }
+
+  /// Money at each stage: estimates at your price, approved work at its
+  /// price, invoiced work at what the client still owes, paid at what came
+  /// in.
+  Map<ProjectStage, (int, Paise)> get pipeline {
+    final out = <ProjectStage, (int, Paise)>{};
+    for (final p in _all) {
+      final st = stageOf(p.project.id);
+      final v = switch (st) {
+        ProjectStage.estimate => p.pendingScope,
+        ProjectStage.approved => p.expected,
+        ProjectStage.invoiced => p.clientBalance,
+        ProjectStage.paid || ProjectStage.done => p.received,
+        ProjectStage.cancelled => 0,
+      };
+      final (n, sum) = out[st] ?? (0, 0);
+      out[st] = (n + 1, sum + v);
+    }
+    return out;
+  }
+
+  /// Your invoices past their due date while the client still owes money.
+  List<(BizDocument, ProjectFigures)> overdueInvoices(DateTime today) => [
+    for (final d in book.documents)
+      if (d.type == DocType.invoice &&
+          d.dueDate != null &&
+          d.dueDate!.isBefore(today) &&
+          (projects[d.projectId]?.clientBalance ?? 0) > 100)
+        (d, projects[d.projectId]!),
+  ];
 
   /// Vendor TDS by the month you paid, oldest first.
   List<TdsDue> get vendorTdsDue {

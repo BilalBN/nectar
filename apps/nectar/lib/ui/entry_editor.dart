@@ -19,7 +19,11 @@ class EntryEditor extends StatefulWidget {
     this.heard,
     this.onDelete,
     this.saveLabel = 'Save entry',
+    this.footer,
   });
+
+  /// Extra actions under the form (e.g. "This was for business").
+  final Widget? footer;
 
   final AppState state;
   final Draft draft;
@@ -41,6 +45,7 @@ class EntryEditor extends StatefulWidget {
     String? heard,
     Future<void> Function()? onDelete,
     String saveLabel = 'Save entry',
+    Widget? footer,
   }) {
     final editor = EntryEditor(
       state: state,
@@ -50,6 +55,7 @@ class EntryEditor extends StatefulWidget {
       heard: heard,
       onDelete: onDelete,
       saveLabel: saveLabel,
+      footer: footer,
     );
     // Full screen on a phone, a centred card on the Mac.
     final phone = MediaQuery.sizeOf(context).width < 720;
@@ -350,6 +356,11 @@ class _EntryEditorState extends State<EntryEditor> {
             ),
           ),
         ),
+        if (widget.footer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Align(alignment: Alignment.centerLeft, child: widget.footer),
+          ),
         const Divider(),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),

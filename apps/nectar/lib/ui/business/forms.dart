@@ -137,41 +137,86 @@ Map<String?, String> _accounts(BusinessBook b) => {
   for (final a in b.accounts) a.id: a.name,
 };
 
-/// "Also add to your personal ledger" for accounts you keep in it.
-class LedgerTick extends StatelessWidget {
-  const LedgerTick({
-    super.key,
-    required this.state,
-    required this.accountIds,
-    required this.value,
-    required this.onChanged,
-  });
+/// Says where money through your own account is kept: once, in your
+/// ledger, tagged as business.
+class LedgerNote extends StatelessWidget {
+  const LedgerNote({super.key, required this.state, required this.accountIds});
   final AppState state;
   final List<String?> accountIds;
-  final bool value;
-  final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final b = state.book!.business;
-    final linked = [
+    final names = [
       for (final id in accountIds)
-        if (b.account(id)?.ledgerAccountId case final l?)
+        if (ledgerIdOf(id ?? '') case final l?)
           state.book!.account(l)?.name ?? l,
     ];
-    if (linked.isEmpty) return const SizedBox.shrink();
-    return CheckboxListTile(
-      key: const Key('alsoLedger'),
-      contentPadding: EdgeInsets.zero,
-      controlAffinity: ListTileControlAffinity.leading,
-      value: value,
-      onChanged: (v) => onChanged(v ?? false),
-      title: Text('Also add to my ledger (${linked.join(', ')})'),
-      subtitle: const Text(
-        'So your personal balance includes it. Linked both ways.',
+    if (names.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(bottom: 8),
+        child: Text(
+          'Kept on the business side only (not one of your accounts).',
+          style: TextStyle(color: NColors.muted, fontSize: 12),
+        ),
+      );
+    }
+    return Padding(
+      key: const Key('ledgerNote'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.link, size: 16, color: NColors.muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Saved once, in your ledger (${names.join(', ')}), '
+              'tagged as business.',
+              style: const TextStyle(color: NColors.muted, fontSize: 12),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+/// Deleting money: for an entry in your ledger, either make it personal
+/// again or delete it everywhere. Null if cancelled.
+Future<bool?> _confirmMoneyDelete(
+  BuildContext context,
+  String id,
+  String what,
+) async {
+  if (txnIdOf(id) == null) {
+    return await _confirm(context, 'Delete this $what?') ? true : null;
+  }
+  return showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('Remove this $what?'),
+      content: const Text(
+        'It is an entry in your ledger. Keep it there as a personal entry, '
+        'or delete it everywhere?',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          key: const Key('untagOnly'),
+          onPressed: () => Navigator.pop(c, false),
+          child: const Text('Keep in ledger'),
+        ),
+        FilledButton(
+          key: const Key('deleteEverywhere'),
+          style: FilledButton.styleFrom(backgroundColor: NColors.danger),
+          onPressed: () => Navigator.pop(c, true),
+          child: const Text('Delete everywhere'),
+        ),
+      ],
+    ),
+  );
 }
 
 // ---------------------------------------------------------------- project
@@ -207,7 +252,7 @@ class _ProjectEditorState extends State<_ProjectEditor> {
   String? error;
 
   String _nextCode() {
-    final n = widget.state.book!.business.projects.length + 1;
+    final n = widget.state.bizBook.projects.length + 1;
     return 'PRJ-${n.toString().padLeft(3, '0')}';
   }
 
@@ -217,7 +262,7 @@ class _ProjectEditorState extends State<_ProjectEditor> {
     if (c.isEmpty || name.text.trim().isEmpty) {
       return setState(() => error = 'A project needs an ID and a name.');
     }
-    final clash = s.book!.business.projects.any(
+    final clash = s.bizBook.projects.any(
       (x) => x.id != p?.id && normalizeName(x.code) == normalizeName(c),
     );
     if (clash) return setState(() => error = '$c is already used.');
@@ -242,7 +287,7 @@ class _ProjectEditorState extends State<_ProjectEditor> {
 
   Future<void> delete() async {
     final s = widget.state;
-    final b = s.book!.business;
+    final b = s.bizBook;
     final id = p!.id;
     final used =
         b.lines.any((l) => l.projectId == id) ||
@@ -279,12 +324,12 @@ class _ProjectEditorState extends State<_ProjectEditor> {
           fieldKey: const Key('projName'),
         ),
         LabeledPicker<String?>(
-          label: 'Company',
+          label: 'Done by (your company that delivers it)',
           value: company,
           items: {null: 'Not set', for (final c in companies) c: c},
           onChanged: (v) => setState(() => company = v),
         ),
-        LabeledField(label: 'Client', controller: client),
+        LabeledField(label: 'Client (who pays)', controller: client),
         LabeledPicker<ProjectStatus>(
           label: 'Status',
           value: status,
@@ -377,7 +422,7 @@ class _VendorEditorState extends State<_VendorEditor> {
     final s = widget.state;
     final n = name.text.trim();
     if (n.isEmpty) return setState(() => error = 'Give the vendor a name.');
-    final clash = s.book!.business.vendors.any(
+    final clash = s.bizBook.vendors.any(
       (x) => x.id != v?.id && normalizeName(x.name) == normalizeName(n),
     );
     if (clash) return setState(() => error = 'There is already a "$n".');
@@ -400,7 +445,7 @@ class _VendorEditorState extends State<_VendorEditor> {
 
   Future<void> delete() async {
     final s = widget.state;
-    final b = s.book!.business;
+    final b = s.bizBook;
     if (b.lines.any((l) => l.vendorId == v!.id) ||
         b.payments.any((p) => p.vendorId == v!.id)) {
       return setState(
@@ -473,25 +518,36 @@ class VendorPicker extends StatelessWidget {
     required this.state,
     required this.value,
     required this.onChanged,
+    this.suggestName,
   });
   final AppState state;
   final String? value;
   final ValueChanged<String?> onChanged;
 
+  /// A name from the bank entry for a new vendor ("Jibin").
+  final String? suggestName;
+
   @override
   Widget build(BuildContext context) {
-    final b = state.book!.business;
+    final b = state.bizBook;
     return LabeledPicker<String?>(
       label: 'Vendor',
       value: value,
       items: {
         null: 'Choose',
         for (final v in b.vendors) v.id: v.name,
-        '+new': 'New vendor...',
+        '+new': suggestName == null
+            ? 'New vendor...'
+            : 'New vendor: $suggestName...',
       },
       onChanged: (v) async {
         if (v != '+new') return onChanged(v);
-        final n = await askText(context, title: 'New vendor', label: 'Name');
+        final n = await askText(
+          context,
+          title: 'New vendor',
+          label: 'Name',
+          initial: suggestName ?? '',
+        );
         if (n == null || n.trim().isEmpty || !context.mounted) return;
         final existing = b.vendors
             .where((x) => normalizeName(x.name) == normalizeName(n))
@@ -567,7 +623,7 @@ class _LineEditorState extends State<_LineEditor> {
   }
 
   Future<void> delete() async {
-    final b = widget.state.book!.business;
+    final b = widget.state.bizBook;
     if (b.payments.any((p) => p.lineId == l!.id)) {
       return setState(
         () => error =
@@ -586,7 +642,7 @@ class _LineEditorState extends State<_LineEditor> {
     void changed(_) => setState(() {});
     return FormSheet(
       title: l == null ? 'New cost line' : 'Edit cost line',
-      subtitle: widget.state.book!.business.project(widget.projectId)?.code,
+      subtitle: widget.state.bizBook.project(widget.projectId)?.code,
       fields: [
         _error(error),
         LabeledField(
@@ -766,7 +822,7 @@ class _AccountEditorState extends State<_AccountEditor> {
   }
 
   Future<void> delete() async {
-    final b = widget.state.book!.business;
+    final b = widget.state.bizBook;
     final id = a!.id;
     if (b.receipts.any((r) => r.accountId == id) ||
         b.payments.any((r) => r.accountId == id) ||
@@ -886,10 +942,9 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
   late final tds = TextEditingController(
     text: r == null ? '' : pctInput(r!.tdsPct),
   );
-  bool alsoLedger = true;
   String? error;
 
-  Project? get project => widget.state.book!.business.project(projectId);
+  Project? get project => widget.state.bizBook.project(projectId);
 
   ClientReceipt? _build() {
     final amt = readMoney(amount.text);
@@ -926,22 +981,27 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
         () => error = 'Pick the project and account, and enter the amount.',
       );
     }
-    await widget.state.saveBiz(next, alsoLedger: r == null && alsoLedger);
+    await widget.state.saveBiz(next);
     if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> delete() async {
-    if (!await _confirm(context, 'Delete this receipt?')) return;
-    await widget.state.deleteBiz(r!);
+    final everywhere = await _confirmMoneyDelete(context, r!.id, 'receipt');
+    if (everywhere == null) return;
+    await widget.state.deleteBiz(r!, alsoLedger: everywhere);
     if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.state.book!.business;
+    final b = widget.state.bizBook;
     final x = _build();
     return FormSheet(
-      title: r == null ? 'Money in from a client' : 'Edit receipt',
+      title: r == null
+          ? 'Money in from a client'
+          : _tagging(widget.state, r?.id)
+          ? 'This was money from a client'
+          : 'Edit receipt',
       fields: [
         _error(error),
         LabeledPicker<String?>(
@@ -1034,18 +1094,12 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
           ],
         ),
         LabeledField(label: 'Notes', controller: notes),
-        if (r == null)
-          LedgerTick(
-            state: widget.state,
-            accountIds: [accountId],
-            value: alsoLedger,
-            onChanged: (v) => setState(() => alsoLedger = v),
-          ),
+        LedgerNote(state: widget.state, accountIds: [accountId]),
       ],
       actions: _actions(
         context,
         onSave: save,
-        onDelete: r == null ? null : delete,
+        onDelete: r == null || _tagging(widget.state, r?.id) ? null : delete,
       ),
     );
   }
@@ -1060,10 +1114,18 @@ Future<void> showPaymentEditor(
   String? projectId,
   String? lineId,
   BizDraft? draft,
+  String? newVendor,
 }) => showFormSheet(
   context,
-  _PaymentEditor(state, payment, projectId, lineId, draft),
+  _PaymentEditor(state, payment, projectId, lineId, draft, newVendor),
 );
+
+/// A ledger entry not tagged yet, shown as a record to fill in.
+bool _tagging(AppState s, String? id) {
+  final t = txnIdOf(id ?? '');
+  if (t == null) return false;
+  return s.book!.txns.where((x) => x.id == t).firstOrNull?.business == null;
+}
 
 class _PaymentEditor extends StatefulWidget {
   const _PaymentEditor(
@@ -1072,19 +1134,21 @@ class _PaymentEditor extends StatefulWidget {
     this.projectId,
     this.lineId,
     this.draft,
+    this.newVendor,
   );
   final AppState state;
   final VendorPayment? p;
   final String? projectId;
   final String? lineId;
   final BizDraft? draft;
+  final String? newVendor;
   @override
   State<_PaymentEditor> createState() => _PaymentEditorState();
 }
 
 class _PaymentEditorState extends State<_PaymentEditor> {
   late final p = widget.p;
-  late final _line0 = widget.state.book!.business.line(
+  late final _line0 = widget.state.bizBook.line(
     p?.lineId ?? widget.lineId ?? widget.draft?.lineId,
   );
   late String? projectId =
@@ -1093,15 +1157,25 @@ class _PaymentEditorState extends State<_PaymentEditor> {
       _line0?.projectId ??
       widget.draft?.projectId;
   late String? vendorId =
-      p?.vendorId ?? _line0?.vendorId ?? widget.draft?.vendorId;
+      (p?.vendorId.isEmpty ?? true ? null : p!.vendorId) ??
+      _line0?.vendorId ??
+      widget.draft?.vendorId;
   late String? lineId = _line0?.id;
   late String? accountId = p?.accountId ?? widget.draft?.accountId;
   late DateTime date = p?.date ?? widget.draft?.date ?? widget.state.today;
 
+  /// In your ledger: the bank amount is what's known.
+  late final inLedger = p != null && txnIdOf(p!.id) != null;
+  late final tagging = _tagging(widget.state, p?.id);
+
   /// Typed as the amount paid in the bank (net), or the base before GST.
-  late bool byNet = p == null;
+  late bool byNet = p == null || inLedger;
   late final amount = TextEditingController(
-    text: p != null ? _r(p!.base) : _r(widget.draft?.amount),
+    text: p == null
+        ? _r(widget.draft?.amount)
+        : byNet
+        ? _r(p!.net)
+        : _r(p!.base),
   );
   late final share = TextEditingController();
   late final gst = TextEditingController(
@@ -1109,9 +1183,7 @@ class _PaymentEditorState extends State<_PaymentEditor> {
   );
   late final tds = TextEditingController(
     text: pctInput(
-      p?.tdsPct ??
-          widget.state.book!.business.vendor(vendorId)?.defaultTdsPct ??
-          0,
+      p?.tdsPct ?? widget.state.bizBook.vendor(vendorId)?.defaultTdsPct ?? 0,
     ),
   );
   late final milestone = TextEditingController(
@@ -1119,13 +1191,12 @@ class _PaymentEditorState extends State<_PaymentEditor> {
   );
   late final invoice = TextEditingController(text: p?.vendorInvoiceNo ?? '');
   late final notes = TextEditingController(text: p?.notes ?? '');
-  bool alsoLedger = true;
   String? error;
 
   static double _lineGst(CostLine? l) =>
       l == null || l.cost == 0 ? 0 : l.payable / l.cost - 1;
 
-  CostLine? get line => widget.state.book!.business.line(lineId);
+  CostLine? get line => widget.state.bizBook.line(lineId);
 
   /// The base before GST from what was typed.
   Paise? _base() {
@@ -1150,13 +1221,11 @@ class _PaymentEditorState extends State<_PaymentEditor> {
 
   VendorPayment? _build() {
     final base = _base();
-    if (projectId == null || vendorId == null || accountId == null) {
-      return null;
-    }
+    if (vendorId == null || accountId == null) return null;
     if (base == null) return null;
     return VendorPayment(
       id: p?.id ?? newId(),
-      projectId: projectId!,
+      projectId: projectId,
       date: date,
       vendorId: vendorId!,
       lineId: lineId,
@@ -1175,24 +1244,23 @@ class _PaymentEditorState extends State<_PaymentEditor> {
     final next = _build();
     if (next == null) {
       return setState(
-        () => error =
-            'Pick the project, vendor and account, and enter the '
-            'amount.',
+        () => error = 'Pick the vendor and account, and enter the amount.',
       );
     }
-    await widget.state.saveBiz(next, alsoLedger: p == null && alsoLedger);
+    await widget.state.saveBiz(next);
     if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> delete() async {
-    if (!await _confirm(context, 'Delete this payment?')) return;
-    await widget.state.deleteBiz(p!);
+    final everywhere = await _confirmMoneyDelete(context, p!.id, 'payment');
+    if (everywhere == null) return;
+    await widget.state.deleteBiz(p!, alsoLedger: everywhere);
     if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.state.book!.business;
+    final b = widget.state.bizBook;
     final lines = b.lines
         .where(
           (l) =>
@@ -1203,21 +1271,31 @@ class _PaymentEditorState extends State<_PaymentEditor> {
     final x = _build();
     final lf = line == null ? null : widget.state.biz.lines[line!.id];
     return FormSheet(
-      title: p == null ? 'Pay a vendor' : 'Edit vendor payment',
+      title: p == null
+          ? 'Pay a vendor'
+          : tagging
+          ? 'This was a vendor payment'
+          : 'Edit vendor payment',
       fields: [
         _error(error),
         LabeledPicker<String?>(
           label: 'Project',
           value: projectId,
-          items: {null: 'Choose', ..._projects(b)},
+          items: {null: 'Not set up yet (advance)', ..._projects(b)},
           onChanged: (v) => setState(() {
             projectId = v;
             lineId = null;
           }),
         ),
+        if (projectId == null)
+          muted(
+            'Paid before the work was set up. It counts as an advance to the '
+            'vendor until you give it a project.',
+          ),
         VendorPicker(
           state: widget.state,
           value: vendorId,
+          suggestName: widget.newVendor,
           onChanged: (v) => setState(() {
             vendorId = v;
             lineId = null;
@@ -1225,18 +1303,37 @@ class _PaymentEditorState extends State<_PaymentEditor> {
             if (t != null) tds.text = pctInput(t);
           }),
         ),
-        LabeledPicker<String?>(
-          label: 'For cost line',
-          value: lines.any((l) => l.id == lineId) ? lineId : null,
-          items: {
-            null: 'Not tied to a line',
-            for (final l in lines) l.id: '${l.item} (${l.status.label})',
-          },
-          onChanged: (v) => setState(() {
-            lineId = v;
-            gst.text = pctInput(_lineGst(line));
-          }),
-        ),
+        if (projectId != null)
+          LabeledPicker<String?>(
+            label: 'For cost line',
+            value: lines.any((l) => l.id == lineId) ? lineId : null,
+            items: {
+              null: 'Not tied to a line',
+              for (final l in lines) l.id: '${l.item} (${l.status.label})',
+              if (vendorId != null) '+new': 'New line for this vendor...',
+            },
+            onChanged: (v) async {
+              if (v == '+new') {
+                final made = await _newLine(
+                  context,
+                  widget.state,
+                  projectId!,
+                  vendorId!,
+                );
+                if (made != null) {
+                  setState(() {
+                    lineId = made;
+                    gst.text = pctInput(_lineGst(line));
+                  });
+                }
+                return;
+              }
+              setState(() {
+                lineId = v;
+                gst.text = pctInput(_lineGst(line));
+              });
+            },
+          ),
         if (lf != null)
           muted(
             'Line: payable ${money(lf.line.payable)}, paid ${money(lf.paid)}'
@@ -1348,21 +1445,40 @@ class _PaymentEditorState extends State<_PaymentEditor> {
           ],
         ),
         LabeledField(label: 'Notes', controller: notes),
-        if (p == null)
-          LedgerTick(
-            state: widget.state,
-            accountIds: [accountId],
-            value: alsoLedger,
-            onChanged: (v) => setState(() => alsoLedger = v),
-          ),
+        LedgerNote(state: widget.state, accountIds: [accountId]),
       ],
       actions: _actions(
         context,
         onSave: save,
-        onDelete: p == null ? null : delete,
+        onDelete: p == null || tagging ? null : delete,
       ),
     );
   }
+}
+
+/// A new approved cost line for a vendor, named in one step (e.g.
+/// "Development"). Its cost can be filled in later on the project.
+Future<String?> _newLine(
+  BuildContext context,
+  AppState s,
+  String projectId,
+  String vendorId,
+) async {
+  final n = await askText(
+    context,
+    title: 'New cost line',
+    label: 'What the vendor does (e.g. Development)',
+  );
+  if (n == null || n.trim().isEmpty) return null;
+  final l = CostLine(
+    id: newId(),
+    projectId: projectId,
+    item: n.trim(),
+    vendorId: vendorId,
+    status: LineStatus.approved,
+  );
+  await s.saveBiz(l);
+  return l.id;
 }
 
 // --------------------------------------------------------------- transfer
@@ -1393,7 +1509,6 @@ class _TransferEditorState extends State<_TransferEditor> {
     text: _r(t?.amount ?? widget.draft?.amount),
   );
   late final notes = TextEditingController(text: t?.notes ?? '');
-  bool alsoLedger = true;
   String? error;
 
   Future<void> save() async {
@@ -1414,7 +1529,6 @@ class _TransferEditorState extends State<_TransferEditor> {
         notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
         ledgerTxnIds: t?.ledgerTxnIds ?? const [],
       ),
-      alsoLedger: t == null && alsoLedger,
     );
     if (mounted) Navigator.of(context).pop();
   }
@@ -1427,7 +1541,7 @@ class _TransferEditorState extends State<_TransferEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.state.book!.business;
+    final b = widget.state.bizBook;
     return FormSheet(
       title: t == null ? 'Move money between accounts' : 'Edit transfer',
       fields: [
@@ -1457,13 +1571,7 @@ class _TransferEditorState extends State<_TransferEditor> {
           onChanged: (v) => setState(() => projectId = v),
         ),
         LabeledField(label: 'Notes', controller: notes),
-        if (t == null)
-          LedgerTick(
-            state: widget.state,
-            accountIds: [from, to],
-            value: alsoLedger,
-            onChanged: (v) => setState(() => alsoLedger = v),
-          ),
+        LedgerNote(state: widget.state, accountIds: [from, to]),
       ],
       actions: _actions(
         context,
@@ -1511,7 +1619,6 @@ class _ExpenseEditorState extends State<_ExpenseEditor> {
   );
   late final paidBy = TextEditingController(text: e?.paidBy ?? 'Bilal');
   late final notes = TextEditingController(text: e?.notes ?? '');
-  bool alsoLedger = true;
   String? error;
 
   Future<void> save() async {
@@ -1536,23 +1643,27 @@ class _ExpenseEditorState extends State<_ExpenseEditor> {
         notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
         ledgerTxnIds: e?.ledgerTxnIds ?? const [],
       ),
-      alsoLedger: e == null && alsoLedger,
     );
     if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> delete() async {
-    if (!await _confirm(context, 'Delete this expense?')) return;
-    await widget.state.deleteBiz(e!);
+    final everywhere = await _confirmMoneyDelete(context, e!.id, 'expense');
+    if (everywhere == null) return;
+    await widget.state.deleteBiz(e!, alsoLedger: everywhere);
     if (mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.state.book!.business;
+    final b = widget.state.bizBook;
     final cats = {...b.expenseCategories, ?category};
     return FormSheet(
-      title: e == null ? 'Project expense' : 'Edit expense',
+      title: e == null
+          ? 'Project expense'
+          : _tagging(widget.state, e?.id)
+          ? 'This was a project expense'
+          : 'Edit expense',
       subtitle: 'Travel, software, printing: costs that aren\'t a vendor bill',
       fields: [
         _error(error),
@@ -1604,18 +1715,12 @@ class _ExpenseEditorState extends State<_ExpenseEditor> {
           title: const Text('Reimbursed'),
         ),
         LabeledField(label: 'Notes', controller: notes),
-        if (e == null)
-          LedgerTick(
-            state: widget.state,
-            accountIds: [accountId],
-            value: alsoLedger,
-            onChanged: (v) => setState(() => alsoLedger = v),
-          ),
+        LedgerNote(state: widget.state, accountIds: [accountId]),
       ],
       actions: _actions(
         context,
         onSave: save,
-        onDelete: e == null ? null : delete,
+        onDelete: e == null || _tagging(widget.state, e?.id) ? null : delete,
       ),
     );
   }
@@ -1646,6 +1751,13 @@ class _DocEditorState extends State<_DocEditor> {
   late DocType type = d?.type ?? widget.type ?? DocType.quote;
   late DateTime? date = d?.date ?? widget.state.today;
   late String? vendorId = d?.vendorId;
+
+  /// When the client should pay an invoice: 30 days after it by default.
+  late DateTime? due =
+      d?.dueDate ??
+      (type == DocType.invoice && date != null
+          ? date!.add(const Duration(days: 30))
+          : null);
   late final number = TextEditingController(text: d?.number ?? '');
   late final amount = TextEditingController(text: _r(d?.amount));
   late final notes = TextEditingController(text: d?.notes ?? '');
@@ -1668,6 +1780,7 @@ class _DocEditorState extends State<_DocEditor> {
         amount: readMoney(amount.text),
         vendorId: forVendor ? vendorId : null,
         notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+        dueDate: type == DocType.invoice ? due : null,
       ),
     );
     if (mounted) Navigator.of(context).pop();
@@ -1693,15 +1806,34 @@ class _DocEditorState extends State<_DocEditor> {
         label: 'Type',
         value: type,
         items: {for (final t in DocType.values) t: t.label},
-        onChanged: (v) => setState(() => type = v),
+        onChanged: (v) => setState(() {
+          type = v;
+          if (v == DocType.invoice && due == null && date != null) {
+            due = date!.add(const Duration(days: 30));
+          }
+        }),
       ),
       LabeledField(label: 'Number', controller: number, hint: 'INV-000110'),
       DateField(
         label: 'Date',
         value: date,
         optional: true,
-        onChanged: (v) => setState(() => date = v),
+        onChanged: (v) => setState(() {
+          // Keep the due date the same number of days after.
+          if (v != null && date != null && due != null) {
+            due = v.add(due!.difference(date!));
+          }
+          date = v;
+        }),
       ),
+      if (type == DocType.invoice)
+        DateField(
+          key: const Key('dueDate'),
+          label: 'Client should pay by',
+          value: due,
+          optional: true,
+          onChanged: (v) => setState(() => due = v),
+        ),
       LabeledField(label: 'Amount', controller: amount, number: true),
       if (forVendor)
         VendorPicker(

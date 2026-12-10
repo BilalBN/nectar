@@ -7,8 +7,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'common.dart';
 import 'forms.dart';
-
-enum _Filter { active, all, leads, done }
+import 'inbox.dart';
 
 class ProjectsPage extends StatefulWidget {
   const ProjectsPage({super.key, required this.state});
@@ -17,29 +16,32 @@ class ProjectsPage extends StatefulWidget {
   State<ProjectsPage> createState() => _ProjectsPageState();
 }
 
+Widget stageChip(ProjectStage st) => switch (st) {
+  ProjectStage.estimate => Chip2.quiet(st.label),
+  ProjectStage.approved => Chip2.info(st.label),
+  ProjectStage.invoiced => Chip2.warn(st.label),
+  ProjectStage.paid || ProjectStage.done => Chip2.good(st.label),
+  ProjectStage.cancelled => Chip2.quiet(st.label),
+};
+
 class _ProjectsPageState extends State<ProjectsPage> {
-  _Filter filter = _Filter.all;
   String? company;
 
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
-    final open = s.book!.business.project(s.openProjectId);
+    final open = s.bizBook.project(s.openProjectId);
     if (open != null) return ProjectDetail(state: s, project: open);
 
     final f = s.biz;
+    final stage = s.bizStage;
+    final count = <ProjectStage, int>{};
+    for (final p in f.projects.values) {
+      final st = f.stageOf(p.project.id);
+      count[st] = (count[st] ?? 0) + 1;
+    }
     final list = f.projects.values.where((p) {
-      final st = p.project.status;
-      final keep = switch (filter) {
-        _Filter.all => true,
-        _Filter.active => st.isActive,
-        _Filter.leads => st == ProjectStatus.lead || st == ProjectStatus.onHold,
-        _Filter.done =>
-          st == ProjectStatus.completed ||
-              st == ProjectStatus.delivered ||
-              st == ProjectStatus.cancelled,
-      };
-      return keep &&
+      return (stage == null || f.stageOf(p.project.id) == stage) &&
           (company == null ||
               normalizeName(p.project.company ?? '') ==
                   normalizeName(company!));
@@ -65,21 +67,24 @@ class _ProjectsPageState extends State<ProjectsPage> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (v, l) in const [
-              (_Filter.all, 'All'),
-              (_Filter.active, 'Active'),
-              (_Filter.leads, 'Leads and on hold'),
-              (_Filter.done, 'Done or cancelled'),
-            ])
-              ChoiceChip(
-                label: Text(l),
-                selected: filter == v,
-                onSelected: (_) => setState(() => filter = v),
-              ),
+            ChoiceChip(
+              label: const Text('All'),
+              selected: stage == null,
+              onSelected: (_) => s.goBiz(BizSection.projects),
+            ),
+            for (final st in [...ProjectStage.flow, ProjectStage.cancelled])
+              if ((count[st] ?? 0) > 0)
+                ChoiceChip(
+                  key: Key('stage-${st.name}'),
+                  label: Text('${st.label} ${count[st]}'),
+                  selected: stage == st,
+                  onSelected: (_) => s.goBiz(BizSection.projects, stage: st),
+                ),
             const SizedBox(width: 8),
             for (final c in s.bizCompanies)
               FilterChip(
                 label: Text(c),
+                tooltip: 'Done by $c',
                 selected: company == c,
                 onSelected: (on) => setState(() => company = on ? c : null),
               ),
@@ -95,8 +100,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
               child: Panel(
                 padding: EdgeInsets.zero,
                 child: ListTile(
-                  onTap: () =>
-                      s.goBiz(BizSection.projects, project: p.project.id),
+                  onTap: () => s.goBiz(
+                    BizSection.projects,
+                    project: p.project.id,
+                    keepStage: true,
+                  ),
                   title: Text('${p.project.code} · ${p.project.name}'),
                   subtitle: Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -105,7 +113,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                       runSpacing: 6,
                       children: [
                         Chip2.entity(p.project.company),
-                        projectStatusChip(p.project.status),
+                        stageChip(f.stageOf(p.project.id)),
                         if (p.clientBalance > 100)
                           Chip2.warn('Owes ${moneyShort(p.clientBalance)}'),
                       ],
@@ -124,8 +132,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
             child: BizTable(
               columns: const [
                 'Project',
-                'Company',
-                'Status',
+                'Done by',
+                'Stage',
                 'Selling',
                 'Margin',
                 'Client owes',
@@ -134,8 +142,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
               ],
               numeric: const {3, 4, 5, 6},
               flex: const [5, 2, 3, 3, 3, 3, 3, 3],
-              onTap: (i) =>
-                  s.goBiz(BizSection.projects, project: list[i].project.id),
+              onTap: (i) => s.goBiz(
+                BizSection.projects,
+                project: list[i].project.id,
+                keepStage: true,
+              ),
               rows: [
                 for (final p in list)
                   [
@@ -144,7 +155,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Chip2.entity(p.project.company ?? '-'),
-                    projectStatusChip(p.project.status),
+                    stageChip(f.stageOf(p.project.id)),
                     MoneyText(p.selling),
                     Text(p.selling == 0 ? '-' : pct(p.marginPct)),
                     MoneyText(p.clientBalance),
@@ -176,7 +187,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
   @override
   Widget build(BuildContext context) {
     final s = state;
-    final b = s.book!.business;
+    final b = s.bizBook;
     final f = s.biz.projects[project.id]!;
     final stage = s.biz.stageOf(project.id);
     final all = b.lines.where((l) => l.projectId == project.id).toList();
@@ -264,9 +275,15 @@ class _ProjectDetailState extends State<ProjectDetail> {
         Wrap(
           spacing: 6,
           runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Chip2.entity(project.company ?? 'No company'),
-            if (project.client != null) Chip2.quiet(project.client!),
+            muted('Done by', size: 12),
+            Chip2.entity(project.company ?? 'not set'),
+            if (project.client != null) ...[
+              const SizedBox(width: 6),
+              muted('Client', size: 12),
+              Chip2.quiet(project.client!),
+            ],
           ],
         ),
         const SizedBox(height: 14),
@@ -281,175 +298,66 @@ class _ProjectDetailState extends State<ProjectDetail> {
         TileGrid(
           tiles: [
             StatTile(
-              label: f.selling == 0 ? 'Estimate (your price)' : 'Price agreed',
+              key: const Key('projPrice'),
+              label: f.selling == 0 ? 'Estimate (your price)' : 'Price',
               value: money(f.selling == 0 ? f.pendingScope : f.selling),
               footnote: Text(
                 f.selling == 0
                     ? 'Not approved yet'
-                    : 'Vendors cost ${money(f.cost)} · margin ${pct(f.marginPct)}',
+                    : 'Client pays ${money(f.expected)} with GST',
               ),
             ),
             StatTile(
-              label: 'To collect from client',
-              value: money(f.clientBalance),
+              key: const Key('projCollected'),
+              label: 'Collected',
+              value: money(f.received),
               warn: f.clientBalance > 100,
               footnote: Text(
-                'Got ${money(f.received)} of ${money(f.expected)}',
+                f.clientBalance > 100
+                    ? '${money(f.clientBalance)} still to come'
+                    : 'All in',
               ),
             ),
             StatTile(
-              label: 'To pay vendors',
-              value: money(f.vendorBalance),
+              key: const Key('projPaidOut'),
+              label: 'Paid out',
+              value: money(f.paidVendors + f.expenses),
               footnote: Text(
-                'Paid ${money(f.paidVendors)} of ${money(f.payable)}',
+                f.vendorBalance > 0
+                    ? '${money(f.vendorBalance)} still to pay vendors'
+                    : 'Vendors paid',
               ),
             ),
             StatTile(
-              label: 'Profit after expenses',
+              key: const Key('projProfit'),
+              label: 'Profit',
               value: money(f.netMargin),
               footnote: Text('Cash so far ${money(f.cashProfit)}'),
             ),
           ],
         ),
+        ..._tagCards(context, s),
         section(
           stage == ProjectStage.estimate ? 'Estimate' : 'Work and vendors',
           empty: lines.isEmpty,
           add: 'Line',
           onAdd: () => showLineEditor(context, s, projectId: project.id),
-          isNarrow(context)
-              ? Column(
-                  children: [
-                    for (final l in lines)
-                      InkWell(
-                        onTap: () => showLineEditor(
-                          context,
-                          s,
-                          projectId: project.id,
-                          line: l,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      l.item,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Wrap(
-                                      spacing: 6,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        lineStatusChip(l.status),
-                                        Text(
-                                          ven(l.vendorId),
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: NColors.muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    money(l.selling),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    switch (s.biz.lines[l.id]!.balance) {
-                                      final owe? when owe > 0 =>
-                                        'owe ${money(owe)}',
-                                      _ => 'cost ${money(l.cost)}',
-                                    },
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: NColors.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                )
-              : BizTable(
-                  columns: const [
-                    'Item',
-                    'Vendor',
-                    'Status',
-                    'Cost',
-                    'Selling',
-                    'Payable',
-                    'Paid',
-                    'Left',
-                  ],
-                  numeric: const {3, 4, 5, 6, 7},
-                  flex: const [4, 3, 3, 3, 3, 3, 3, 3],
-                  onTap: (i) => showLineEditor(
+          Column(
+            children: [
+              for (final l in lines)
+                _LineRow(
+                  state: s,
+                  line: l,
+                  estimate: stage == ProjectStage.estimate,
+                  onTap: () => showLineEditor(
                     context,
                     s,
                     projectId: project.id,
-                    line: lines[i],
+                    line: l,
                   ),
-                  rows: [
-                    for (final l in lines)
-                      [
-                        Text(l.item, overflow: TextOverflow.ellipsis),
-                        Text(ven(l.vendorId), overflow: TextOverflow.ellipsis),
-                        lineStatusChip(l.status),
-                        MoneyText(l.cost),
-                        MoneyText(l.selling),
-                        MoneyText(l.payable),
-                        MoneyText(s.biz.lines[l.id]!.paid),
-                        Text(
-                          s.biz.lines[l.id]!.balance == null
-                              ? '-'
-                              : money(s.biz.lines[l.id]!.balance!),
-                        ),
-                      ],
-                  ],
-                  total: stage == ProjectStage.estimate
-                      ? [
-                          const Text('Estimate total'),
-                          const Text(''),
-                          const Text(''),
-                          MoneyText(lines.fold(0, (a, l) => a + l.cost)),
-                          MoneyText(lines.fold(0, (a, l) => a + l.selling)),
-                          MoneyText(lines.fold(0, (a, l) => a + l.payable)),
-                          const Text(''),
-                          const Text(''),
-                        ]
-                      : [
-                          const Text('Approved'),
-                          const Text(''),
-                          const Text(''),
-                          MoneyText(f.cost),
-                          MoneyText(f.selling),
-                          MoneyText(f.payable),
-                          MoneyText(f.paidVendors),
-                          MoneyText(f.vendorBalance),
-                        ],
                 ),
+            ],
+          ),
         ),
         if (dropped > 0)
           Align(
@@ -463,140 +371,154 @@ class _ProjectDetailState extends State<ProjectDetail> {
               ),
             ),
           ),
-        if (receipts.isNotEmpty || stage != ProjectStage.estimate)
-          section(
-            'Money in from the client',
-            empty: receipts.isEmpty,
-            add: 'Receipt',
-            onAdd: () => showReceiptEditor(context, s, projectId: project.id),
-            BizTable(
-              columns: const [
-                'Date',
-                'What',
-                'Into',
-                'Received',
-                'Expected',
-                'Difference',
-              ],
-              numeric: const {3, 4, 5},
-              onTap: (i) => showReceiptEditor(context, s, receipt: receipts[i]),
-              rows: [
-                for (final r in receipts)
-                  [
-                    Text(fullDate(r.date)),
-                    Text(
-                      [r.description, ?r.invoiceNo].join(' · '),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(acc(r.accountId), overflow: TextOverflow.ellipsis),
-                    MoneyText(r.amount, exact: true),
-                    MoneyText(r.netExpected, exact: true),
-                    MoneyText(r.variance, exact: true),
-                  ],
-              ],
-            ),
-          ),
-        if (pays.isNotEmpty || stage != ProjectStage.estimate)
-          section(
-            'Payments to vendors',
-            empty: pays.isEmpty,
-            add: 'Payment',
-            onAdd: () => showPaymentEditor(context, s, projectId: project.id),
-            BizTable(
-              columns: const [
-                'Date',
-                'Vendor',
-                'For',
-                'Base',
-                'GST',
-                'TDS held',
-                'Paid (bank)',
-                'From',
-              ],
-              numeric: const {3, 4, 5, 6},
-              onTap: (i) => showPaymentEditor(context, s, payment: pays[i]),
-              rows: [
-                for (final p in pays)
-                  [
-                    Text(fullDate(p.date)),
-                    Text(ven(p.vendorId), overflow: TextOverflow.ellipsis),
-                    Text(
-                      b.line(p.lineId)?.item ?? p.milestone ?? '-',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    MoneyText(p.base, exact: true),
-                    MoneyText(p.gst, exact: true),
-                    MoneyText(p.tds, exact: true),
-                    MoneyText(p.net, exact: true),
-                    Text(acc(p.accountId), overflow: TextOverflow.ellipsis),
-                  ],
-              ],
-            ),
-          ),
-        if (expenses.isNotEmpty || stage != ProjectStage.estimate)
-          section(
-            'Project expenses',
-            empty: expenses.isEmpty,
-            add: 'Expense',
-            onAdd: () => showExpenseEditor(context, s, projectId: project.id),
-            BizTable(
-              columns: const [
-                'Date',
-                'What',
-                'Category',
-                'Billed on',
-                'Amount',
-                'From',
-              ],
-              numeric: const {4},
-              onTap: (i) => showExpenseEditor(context, s, expense: expenses[i]),
-              rows: [
-                for (final e in expenses)
-                  [
-                    Text(fullDate(e.date)),
-                    Text(e.item, overflow: TextOverflow.ellipsis),
-                    Text(e.category ?? '-'),
-                    Text(e.billable ? 'Yes' : 'No'),
-                    MoneyText(e.amount, exact: true),
-                    Text(acc(e.accountId), overflow: TextOverflow.ellipsis),
-                  ],
-              ],
-            ),
-          ),
         section(
-          'Documents',
-          empty: docs.isEmpty,
-          add: 'Document',
-          onAdd: () => showDocEditor(context, s, projectId: project.id),
-          BizTable(
-            columns: const ['Type', 'Number', 'Date', 'Amount', 'Vendor'],
-            numeric: const {3},
-            onTap: (i) =>
-                showDocEditor(context, s, doc: docs[i], projectId: project.id),
-            rows: [
-              for (final d in docs)
-                [
-                  Text(d.type.label),
-                  Text(d.number),
-                  Text(d.date == null ? '-' : fullDate(d.date!)),
-                  Text(d.amount == null ? '-' : moneyExact(d.amount!)),
-                  Text(d.vendorId == null ? '-' : ven(d.vendorId!)),
-                ],
+          'Timeline',
+          empty:
+              receipts.isEmpty &&
+              pays.isEmpty &&
+              expenses.isEmpty &&
+              docs.isEmpty,
+          Column(
+            children: [
+              for (final e in _timeline(receipts, pays, expenses, docs))
+                _event(context, s, e, acc, ven),
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        if (receipts.isEmpty && project.clientGstPct > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.end,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () =>
+                    showReceiptEditor(context, s, projectId: project.id),
+                icon: const Icon(Icons.call_received, size: 16),
+                label: const Text('Money in'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    showPaymentEditor(context, s, projectId: project.id),
+                icon: const Icon(Icons.call_made, size: 16),
+                label: const Text('Pay a vendor'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    showExpenseEditor(context, s, projectId: project.id),
+                icon: const Icon(Icons.receipt_outlined, size: 16),
+                label: const Text('Expense'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () =>
+                    showDocEditor(context, s, projectId: project.id),
+                icon: const Icon(Icons.description_outlined, size: 16),
+                label: const Text('Document'),
+              ),
+            ],
+          ),
+        ),
+        if (project.clientGstPct > 0)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 12),
             child: Text(
-              'Expected from the client = (selling + billable expenses) + '
+              'Client pays = (price + billable expenses) + '
               '${pct(project.clientGstPct)} GST - ${pct(project.tdsPct)} TDS.',
               style: const TextStyle(fontSize: 12, color: NColors.muted),
             ),
           ),
       ],
     );
+  }
+
+  /// Untagged ledger entries that look like they belong to this project.
+  List<Widget> _tagCards(BuildContext context, AppState s) {
+    final mine = s.bizTodo.inbox
+        .where((x) => x.guess.projectId == project.id)
+        .toList();
+    final settle = s.bizTodo.groups
+        .where(
+          (g) =>
+              !g.beforeLedger &&
+              g.records.any(
+                (r) => switch (r) {
+                  VendorPayment() => r.projectId == project.id,
+                  ClientReceipt() => r.projectId == project.id,
+                  ProjectExpense() => r.projectId == project.id,
+                  _ => false,
+                },
+              ),
+        )
+        .length;
+    if (mine.isEmpty && settle == 0) return const [];
+    return [
+      const SizedBox(height: 16),
+      for (final x in mine)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Panel(
+            key: Key('tagCard-${x.txn.id}'),
+            color: NColors.bizTint,
+            borderColor: NColors.bizTint,
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+            child: Row(
+              children: [
+                const Icon(Icons.sell_outlined, size: 18, color: NColors.biz),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tag this payment? ${shortDate(x.txn.date)} · '
+                        '${x.txn.description} · ${moneyExact(x.txn.amount)}',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                      muted(x.reason),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => s.notBusiness(x.txn.id),
+                  child: const Text('No'),
+                ),
+                FilledButton.tonal(
+                  onPressed: () => openTagEditor(
+                    context,
+                    s,
+                    x.txn,
+                    guess: x.guess,
+                    newVendor: x.newVendor,
+                  ),
+                  child: const Text('Tag'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      if (settle > 0)
+        Panel(
+          color: NColors.warnTint,
+          borderColor: NColors.warnBorder,
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$settle tracker ${settle == 1 ? 'record matches' : 'records match'} '
+                  'entries in your bank. Settle them so each payment is kept once.',
+                  style: const TextStyle(color: NColors.warn),
+                ),
+              ),
+              TextButton(
+                onPressed: () => s.goBiz(BizSection.toTag),
+                child: const Text('Open'),
+              ),
+            ],
+          ),
+        ),
+    ];
   }
 }
 
@@ -738,7 +660,7 @@ class _NextStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = state;
     final id = project.id;
-    final hasLines = s.book!.business.lines.any((l) => l.projectId == id);
+    final hasLines = s.bizBook.lines.any((l) => l.projectId == id);
     final (String text, List<Widget> buttons) = switch (stage) {
       ProjectStage.estimate => (
         hasLines
@@ -832,6 +754,247 @@ class _NextStep extends StatelessWidget {
           ),
           Wrap(spacing: 8, runSpacing: 8, children: buttons),
         ],
+      ),
+    );
+  }
+}
+
+/// One thing that happened on a project, for the timeline.
+typedef _Event = (DateTime, Object);
+
+List<_Event> _timeline(
+  List<ClientReceipt> receipts,
+  List<VendorPayment> pays,
+  List<ProjectExpense> expenses,
+  List<BizDocument> docs,
+) {
+  final out = <_Event>[
+    for (final r in receipts) (r.date, r),
+    for (final p in pays) (p.date, p),
+    for (final e in expenses) (e.date, e),
+    for (final d in docs)
+      if (d.date != null) (d.date!, d),
+  ]..sort((a, b) => b.$1.compareTo(a.$1));
+  return [
+    ...out,
+    for (final d in docs)
+      if (d.date == null) (DateTime.utc(1900), d),
+  ];
+}
+
+Widget _event(
+  BuildContext context,
+  AppState s,
+  _Event e,
+  String Function(String) acc,
+  String Function(String) ven,
+) {
+  final (date, r) = e;
+  final b = s.bizBook;
+  final (
+    IconData icon,
+    Color color,
+    String title,
+    String detail,
+    Paise? amt,
+    VoidCallback onTap,
+  ) = switch (r) {
+    ClientReceipt() => (
+      Icons.call_received,
+      NColors.accent,
+      'Client paid${r.description.isEmpty ? '' : ' · ${r.description}'}',
+      [acc(r.accountId), ?r.invoiceNo].join(' · '),
+      r.amount,
+      () => showReceiptEditor(context, s, receipt: r),
+    ),
+    VendorPayment() => (
+      Icons.call_made,
+      NColors.ink,
+      'Paid ${ven(r.vendorId)}${b.line(r.lineId) == null ? '' : ' · ${b.line(r.lineId)!.item}'}',
+      [
+        acc(r.accountId),
+        if (r.tds > 0) 'TDS held ${moneyExact(r.tds)}',
+      ].join(' · '),
+      r.net,
+      () => showPaymentEditor(context, s, payment: r),
+    ),
+    ProjectExpense() => (
+      Icons.receipt_outlined,
+      NColors.ink,
+      r.item,
+      [
+        acc(r.accountId),
+        ?r.category,
+        if (r.billable) 'billed to client',
+      ].join(' · '),
+      r.amount,
+      () => showExpenseEditor(context, s, expense: r),
+    ),
+    BizDocument() => (
+      Icons.description_outlined,
+      NColors.muted,
+      '${r.type.label} ${r.number}',
+      [
+        if (r.dueDate != null) 'due ${shortDate(r.dueDate!)}',
+        if (r.vendorId != null) ven(r.vendorId!),
+      ].join(' · '),
+      r.amount,
+      () => showDocEditor(context, s, doc: r, projectId: r.projectId),
+    ),
+    _ => (Icons.circle, NColors.muted, '', '', null, () {}),
+  };
+  final inLedger = switch (r) {
+    ClientReceipt() => txnIdOf(r.id) != null,
+    VendorPayment() => txnIdOf(r.id) != null,
+    ProjectExpense() => txnIdOf(r.id) != null,
+    _ => false,
+  };
+  return InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 54,
+            child: Text(
+              date.year == 1900 ? '' : shortDate(date),
+              style: const TextStyle(fontSize: 12, color: NColors.muted),
+            ),
+          ),
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
+                if (detail.isNotEmpty || inLedger)
+                  Text(
+                    [
+                      if (inLedger) 'In your ledger',
+                      if (detail.isNotEmpty) detail,
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                  ),
+              ],
+            ),
+          ),
+          if (amt != null)
+            Text(
+              moneyExact(amt),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: r is ClientReceipt ? NColors.accent : null,
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A work line: who does it, and how much of it is paid.
+class _LineRow extends StatelessWidget {
+  const _LineRow({
+    required this.state,
+    required this.line,
+    required this.estimate,
+    required this.onTap,
+  });
+  final AppState state;
+  final CostLine line;
+  final bool estimate;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final lf = state.biz.lines[line.id]!;
+    final payable = line.payable;
+    final share = payable <= 0 ? 0.0 : (lf.paid / payable).clamp(0.0, 1.0);
+    final vendor = state.bizBook.vendor(line.vendorId)?.name ?? '?';
+    return InkWell(
+      key: Key('line-${line.id}'),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    line.item,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  money(line.selling),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                lineStatusChip(line.status),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '$vendor · cost ${money(line.cost)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                  ),
+                ),
+              ],
+            ),
+            if (!estimate && line.status == LineStatus.approved) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: share,
+                        minHeight: 5,
+                        backgroundColor: NColors.rule,
+                        color: share >= 1 ? NColors.accent : NColors.biz,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    flex: 2,
+                    child: Text(
+                      'paid ${money(lf.paid)} of ${money(payable)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: NColors.muted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

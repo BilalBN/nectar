@@ -88,7 +88,40 @@ Map<String, Object?> txnToJson(Txn t) => _clean({
   'notes': t.notes,
   'source': t.source.name,
   'sheetRef': t.sheetRef,
+  'biz': t.business == null ? null : bizTagToJson(t.business!),
 });
+
+Map<String, Object?> bizTagToJson(BizTag b) => _clean({
+  'kind': b.kind.name,
+  'project': b.projectId,
+  'vendor': b.vendorId,
+  'line': b.lineId,
+  'gst': b.gstPct == 0 ? null : b.gstPct,
+  'tds': b.tdsPct == 0 ? null : b.tdsPct,
+  'base': b.invoiceBase,
+  'billable': b.billable ? true : null,
+  'category': b.expenseCategory,
+  'milestone': b.milestone,
+  'doc': b.docNo,
+  'was': b.wasType?.name,
+});
+
+BizTag bizTagFromJson(Map<String, Object?> j) => BizTag(
+  kind: _enum(BizTagKind.values, j['kind'], BizTagKind.vendorPayment),
+  projectId: j['project'] as String?,
+  vendorId: j['vendor'] as String?,
+  lineId: j['line'] as String?,
+  gstPct: (j['gst'] as num?)?.toDouble() ?? 0,
+  tdsPct: (j['tds'] as num?)?.toDouble() ?? 0,
+  invoiceBase: j['base'] as int?,
+  billable: (j['billable'] as bool?) ?? false,
+  expenseCategory: j['category'] as String?,
+  milestone: j['milestone'] as String?,
+  docNo: j['doc'] as String?,
+  wasType: j['was'] == null
+      ? null
+      : _enum(TxnType.values, j['was'], TxnType.lent),
+);
 
 Txn txnFromJson(Map<String, Object?> j) => Txn(
   id: j['id'] as String,
@@ -105,6 +138,9 @@ Txn txnFromJson(Map<String, Object?> j) => Txn(
   notes: j['notes'] as String?,
   source: _enum(TxnSource.values, j['source'], TxnSource.typed),
   sheetRef: j['sheetRef'] as String?,
+  business: j['biz'] is Map
+      ? bizTagFromJson((j['biz'] as Map).cast<String, Object?>())
+      : null,
 );
 
 Map<String, Object?> recurringToJson(Recurring r) => _clean({

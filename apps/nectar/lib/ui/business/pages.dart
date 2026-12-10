@@ -1,4 +1,4 @@
-// Vendors, Money in and out, Tax, Accounts and Ledger links.
+// Vendors, Money in and out, Tax and Accounts.
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
@@ -9,9 +9,9 @@ import '../widgets.dart';
 import 'common.dart';
 import 'forms.dart';
 
-EdgeInsets _pad(BuildContext c) => EdgeInsets.all(isNarrow(c) ? 16 : 24);
+EdgeInsets bizPad(BuildContext c) => EdgeInsets.all(isNarrow(c) ? 16 : 24);
 
-Widget _listPanel(List<Widget> rows, {String? empty}) => Panel(
+Widget listPanel(List<Widget> rows, {String? empty}) => Panel(
   padding: EdgeInsets.zero,
   child: Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,14 +117,14 @@ class VendorsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = state;
-    final open = s.book!.business.vendor(s.openVendorId);
+    final open = s.bizBook.vendor(s.openVendorId);
     if (open != null) return _VendorDetail(state: s, vendor: open);
     final f = s.biz;
     final list = f.vendors.values.toList()
       ..sort((a, b) => b.balance.compareTo(a.balance));
     final owed = list.fold<Paise>(0, (a, v) => a + v.balance);
     return ListView(
-      padding: _pad(context),
+      padding: bizPad(context),
       children: [
         PageHeader(
           'Vendors',
@@ -138,7 +138,7 @@ class VendorsPage extends StatelessWidget {
             ),
           ],
         ),
-        _listPanel([
+        listPanel([
           for (final v in list)
             bizRow(
               title: v.vendor.name,
@@ -153,7 +153,9 @@ class VendorsPage extends StatelessWidget {
                   color: v.balance > 0 ? NColors.warn : NColors.accent,
                 ),
               ),
-              trailingNote: 'paid ${money(v.paid)} of ${money(v.payable)}',
+              trailingNote:
+                  'paid ${money(v.paid)} of ${money(v.payable)}'
+                  '${v.advances > 0 ? ' + advance ${money(v.advances)}' : ''}',
               onTap: () => s.goBiz(BizSection.vendors, vendor: v.vendor.id),
             ),
         ], empty: 'No vendors yet. They\'re added as you add estimate lines.'),
@@ -170,13 +172,13 @@ class _VendorDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = state;
-    final b = s.book!.business;
+    final b = s.bizBook;
     final f = s.biz.vendors[vendor.id]!;
     final lines = b.lines.where((l) => l.vendorId == vendor.id).toList();
     final pays = b.payments.where((p) => p.vendorId == vendor.id).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     return ListView(
-      padding: _pad(context),
+      padding: bizPad(context),
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -214,7 +216,15 @@ class _VendorDetail extends StatelessWidget {
         TileGrid(
           tiles: [
             StatTile(label: 'Their bills (with GST)', value: money(f.payable)),
-            StatTile(label: 'Paid', value: money(f.paid)),
+            StatTile(
+              label: 'Paid',
+              value: money(f.paid + f.advances),
+              footnote: Text(
+                f.advances > 0
+                    ? 'Includes ${money(f.advances)} advance, not set up yet'
+                    : 'Against their bills',
+              ),
+            ),
             StatTile(
               label: 'Still to pay',
               value: money(f.balance),
@@ -229,7 +239,7 @@ class _VendorDetail extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         const SectionTitle('Work'),
-        _listPanel([
+        listPanel([
           for (final l in lines)
             bizRow(
               title: l.item,
@@ -243,13 +253,15 @@ class _VendorDetail extends StatelessWidget {
         ]),
         const SizedBox(height: 16),
         const SectionTitle('Payments'),
-        _listPanel([
+        listPanel([
           for (final p in pays)
             bizRow(
               date: shortDate(p.date),
-              title:
-                  '${b.project(p.projectId)?.code ?? ''} '
-                  '${b.line(p.lineId)?.item ?? p.milestone ?? ''}',
+              title: p.projectId == null
+                  ? 'Advance${p.milestone == null ? '' : ' · ${p.milestone}'}'
+                  : '${b.project(p.projectId)?.code ?? ''} '
+                        '${b.line(p.lineId)?.item ?? p.milestone ?? ''}',
+              tags: [if (p.projectId == null) const Chip2.warn('Advance')],
               detail: b.account(p.accountId)?.name,
               trailing: Text(
                 moneyExact(p.net),
@@ -281,7 +293,7 @@ class _MoneyPageState extends State<MoneyPage> {
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
-    final b = s.book!.business;
+    final b = s.bizBook;
     String code(String? id) => b.project(id)?.code ?? '';
     String acc(String id) => b.account(id)?.name ?? '?';
     final rows = <(DateTime, Widget)>[
@@ -362,7 +374,7 @@ class _MoneyPageState extends State<MoneyPage> {
     ]..sort((a, b) => b.$1.compareTo(a.$1));
     final f = s.biz;
     return ListView(
-      padding: _pad(context),
+      padding: bizPad(context),
       children: [
         PageHeader(
           'Money in and out',
@@ -389,7 +401,7 @@ class _MoneyPageState extends State<MoneyPage> {
           ],
         ),
         const SizedBox(height: 12),
-        _listPanel([for (final r in rows) r.$2]),
+        listPanel([for (final r in rows) r.$2]),
       ],
     );
   }
@@ -405,12 +417,12 @@ class TaxPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = state;
     final f = s.biz;
-    final b = s.book!.business;
+    final b = s.bizBook;
     final companies = s.bizCompanies;
     final byCo = f.byCompany(companies).where((c) => c.count > 0).toList();
     final net = f.netGst(companies);
     return ListView(
-      padding: _pad(context),
+      padding: bizPad(context),
       children: [
         const PageHeader(
           'GST and TDS',
@@ -419,7 +431,7 @@ class TaxPage extends StatelessWidget {
         TaxSummary(state: s),
         const SizedBox(height: 16),
         const SectionTitle('TDS you cut from vendors, by month'),
-        _listPanel([
+        listPanel([
           for (final d in f.vendorTdsDue.reversed)
             bizRow(
               title: monthTitle(d.month.year, d.month.month),
@@ -552,6 +564,7 @@ class TaxSummary extends StatelessWidget {
           ),
         );
     return TwoUp(
+      sameHeight: true,
       Panel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -605,14 +618,33 @@ class BizAccountsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = state;
     final f = s.biz;
+    final all = f.accounts.values.toList();
+    final mine = [
+      for (final a in all)
+        if (ledgerIdOf(a.account.id) != null &&
+            (a.received != 0 ||
+                a.paidOut != 0 ||
+                a.transfersIn != 0 ||
+                a.transfersOut != 0))
+          a,
+    ];
+    final others = [
+      for (final a in all)
+        if (ledgerIdOf(a.account.id) == null) a,
+    ];
+    Widget amount(Paise v) => Text(
+      moneyExact(v),
+      style: TextStyle(fontWeight: FontWeight.w600, color: balanceColor(v)),
+    );
     return ListView(
-      padding: _pad(context),
+      padding: bizPad(context),
       children: [
         PageHeader(
           'Business accounts',
           subtitle:
-              'Where project money sits. Third-party accounts are '
-              'friends\' or family\'s that clients paid into.',
+              'Company accounts, and friends\' or family\'s accounts that '
+              'clients paid into. Your own accounts are the ones in your '
+              'ledger.',
           actions: [
             FilledButton.icon(
               onPressed: () => showBizAccountEditor(context, s),
@@ -621,224 +653,45 @@ class BizAccountsPage extends StatelessWidget {
             ),
           ],
         ),
-        _listPanel([
-          for (final a in f.accounts.values)
+        const SectionTitle('Company and third-party'),
+        listPanel([
+          for (final a in others)
             bizRow(
               title: a.account.name,
-              detail: [
-                switch (a.account.ownership) {
-                  Ownership.own => 'Yours',
-                  Ownership.company => 'Company',
-                  Ownership.thirdParty => 'Third party',
-                },
-                if (a.account.ledgerAccountId != null)
-                  'in your ledger as '
-                      '${s.book!.account(a.account.ledgerAccountId)?.name ?? '?'}',
-              ].join(' · '),
+              detail: switch (a.account.ownership) {
+                Ownership.own => 'Yours, kept here only',
+                Ownership.company => 'Company',
+                Ownership.thirdParty => 'Third party',
+              },
               tags: [
                 if (a.account.isThirdParty) const Chip2.warn('Held for you'),
               ],
-              trailing: Text(
-                moneyExact(a.tracked),
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: balanceColor(a.tracked),
-                ),
-              ),
+              trailing: amount(a.tracked),
               trailingNote: 'from projects',
               onTap: () => showBizAccountEditor(context, s, account: a.account),
             ),
-        ]),
-      ],
-    );
-  }
-}
-
-// ------------------------------------------------------------ ledger links
-
-class LinksPage extends StatelessWidget {
-  const LinksPage({super.key, required this.state});
-  final AppState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = state;
-    final all = suggestLinks(s.book!);
-    List<LinkSuggestion> of(LinkKind k) =>
-        all.where((x) => x.kind == k).toList();
-    final ledgerName = {for (final a in s.book!.accounts) a.id: a.name};
-
-    Widget moveRow(LinkSuggestion x, {required List<Widget> actions}) {
-      final m = x.movement;
-      final t = x.txn ?? x.proposed;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (m != null)
-              Row(
-                children: [
-                  const Chip2.info('Business'),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${shortDate(m.date)} · ${m.label}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    moneyExact(m.amount),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-            if (t != null && x.kind != LinkKind.missing) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  const Chip2.quiet('Ledger'),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      '${shortDate(t.date)} · ${t.description} · '
-                      '${ledgerName[t.accountId] ?? ''}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    moneyExact(t.amount),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: x.difference != 0 ? NColors.warn : null,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              alignment: WrapAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => s.ignoreLink(x),
-                  child: const Text('Not related'),
-                ),
-                ...actions,
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
-    Widget section(String title, String sub, List<Widget> rows) => rows.isEmpty
-        ? const SizedBox.shrink()
-        : Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SectionTitle(title),
-                muted(sub, size: 13),
-                const SizedBox(height: 8),
-                _listPanel(rows),
-              ],
-            ),
-          );
-
-    final linked = of(LinkKind.linked).length;
-    final noLinks = !s.book!.business.accounts.any(
-      (a) => a.ledgerAccountId != null,
-    );
-    return ListView(
-      padding: _pad(context),
-      children: [
-        PageHeader(
-          'Ledger links',
-          subtitle: '$linked business payments match your personal ledger',
-        ),
-        if (noLinks)
-          Panel(
-            child: Text(
-              'None of the business accounts is linked to your ledger yet. '
-              'Open Accounts and set "Same account in my ledger" on yours '
-              '(e.g. Bilal - HDFC is your HDFC Bank).',
-            ),
+        ], empty: 'None yet.'),
+        if (mine.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          const SectionTitle('Your accounts, used for business'),
+          muted(
+            'Business money through these is in your ledger, tagged. The '
+            'figure is the business part only.',
+            size: 13,
           ),
-        section(
-          'Same payment, different amounts',
-          'Probably one side was typed differently. Pick which is right.',
-          [
-            for (final x in [
-              ...of(LinkKind.amountDiffers),
-              ...of(LinkKind.drifted),
-            ])
-              moveRow(
-                x,
-                actions: [
-                  OutlinedButton(
-                    onPressed: () => s.approveLink(x),
-                    child: const Text('Link as is'),
-                  ),
-                  FilledButton.tonal(
-                    onPressed: () =>
-                        s.approveLink(x, fix: LinkFix.ledgerFollows),
-                    child: const Text('Ledger takes business amount'),
-                  ),
-                ],
+          const SizedBox(height: 8),
+          listPanel([
+            for (final a in mine)
+              bizRow(
+                title: a.account.name,
+                detail:
+                    'in ${money(a.received + a.transfersIn)} · out '
+                    '${money(a.paidOut + a.transfersOut)}',
+                trailing: amount(a.tracked),
+                trailingNote: 'net from projects',
               ),
-          ],
-        ),
-        section(
-          'Matches',
-          'Same amount, same few days. Link them so they stay together.',
-          [
-            for (final x in of(LinkKind.match))
-              moveRow(
-                x,
-                actions: [
-                  FilledButton.tonal(
-                    onPressed: () => s.approveLink(x),
-                    child: const Text('Link'),
-                  ),
-                ],
-              ),
-          ],
-        ),
-        section(
-          'Not in your ledger',
-          'Business money through your own accounts that your personal '
-              'ledger doesn\'t have.',
-          [
-            for (final x in of(LinkKind.missing))
-              moveRow(
-                x,
-                actions: [
-                  FilledButton.tonal(
-                    onPressed: () => s.approveLink(x),
-                    child: const Text('Add to ledger'),
-                  ),
-                ],
-              ),
-          ],
-        ),
-        section(
-          'Only in your ledger',
-          'Look like business payments, but nothing on the business side '
-              'explains them.',
-          [
-            for (final x in of(LinkKind.onlyInLedger))
-              moveRow(x, actions: const []),
-          ],
-        ),
-        if (all.every((x) => x.kind == LinkKind.linked) && !noLinks)
-          const Padding(
-            padding: EdgeInsets.only(top: 16),
-            child: EmptyNote('Everything agrees.'),
-          ),
+          ]),
+        ],
       ],
     );
   }

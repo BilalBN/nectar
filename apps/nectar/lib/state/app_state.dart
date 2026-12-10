@@ -8,7 +8,7 @@ import 'store.dart';
 import 'sync_api.dart';
 
 /// Pages of the business side.
-enum BizSection { dashboard, projects, vendors, money, tax, accounts, links }
+enum BizSection { dashboard, projects, vendors, money, tax, accounts, toTag }
 
 /// How to settle a business payment whose ledger entry disagrees.
 enum LinkFix {
@@ -104,6 +104,8 @@ class AppState extends ChangeNotifier {
     loading = false;
     _quick = null;
     _bizFigures = null;
+    _bizBook = null;
+    _bizTodo = null;
     notifyListeners();
     _startTimers();
     if (isSyncSetUp) unawaited(syncNow());
@@ -112,6 +114,8 @@ class AppState extends ChangeNotifier {
   Future<void> _changed() async {
     _quick = null;
     _bizFigures = null;
+    _bizBook = null;
+    _bizTodo = null;
     notifyListeners();
     await _save();
     notifyListeners();
@@ -207,6 +211,7 @@ class AppState extends ChangeNotifier {
               notes: old.notes,
               source: old.source,
               ref: old.sheetRef,
+              business: old.business,
             ),
     );
     await _changed();
@@ -218,6 +223,7 @@ class AppState extends ChangeNotifier {
     String? notes,
     required TxnSource source,
     String? ref,
+    BizTag? business,
   }) => Txn(
     id: t.id,
     date: t.date,
@@ -233,7 +239,13 @@ class AppState extends ChangeNotifier {
     notes: notes,
     source: source,
     sheetRef: ref,
+    business: business == null ? null : _keepTag(business, t),
   );
+
+  /// A tag kept through an edit. A Lent entry that was tagged and is now
+  /// shown as an expense keeps its tag; one changed to a transfer loses it.
+  BizTag? _keepTag(BizTag tag, Txn t) =>
+      t.type == TxnType.transfer ? null : tag;
 
   Future<void> deleteTxn(String id) async {
     _synced!.deleteTxn(id);
@@ -550,15 +562,35 @@ class AppState extends ChangeNotifier {
     await setPref('mode', on ? 'business' : 'personal');
   }
 
-  void goBiz(BizSection p, {String? project, String? vendor}) {
+  /// The pipeline stage the Projects list is showing (null: all).
+  ProjectStage? bizStage;
+
+  void goBiz(
+    BizSection p, {
+    String? project,
+    String? vendor,
+    ProjectStage? stage,
+    bool keepStage = false,
+  }) {
     bizPage = p;
     openProjectId = project;
     openVendorId = vendor;
+    if (!keepStage) bizStage = stage;
     notifyListeners();
   }
 
   BusinessFigures? _bizFigures;
-  BusinessFigures get biz => _bizFigures ??= BusinessFigures.of(book!.business);
+  BusinessBook? _bizBook;
+  BizTodo? _bizTodo;
+
+  /// The business side as you see it: business-only records plus every
+  /// ledger entry tagged as business money.
+  BusinessBook get bizBook => _bizBook ??= effectiveBusiness(book!);
+  BusinessFigures get biz => _bizFigures ??= BusinessFigures.of(bizBook);
+
+  /// What needs you on the business side: tracker records to settle with
+  /// the bank, and ledger entries that look like business.
+  BizTodo get bizTodo => _bizTodo ??= BizTodo.of(book!);
 
   /// Companies for the business side: yours, not the clients'.
   List<String> get bizCompanies {
@@ -581,39 +613,205 @@ class AppState extends ChangeNotifier {
 
   Future<void> _bizChanged() {
     _bizFigures = null;
+    _bizBook = null;
+    _bizTodo = null;
     return _changed();
   }
 
-  /// Saves any business record. With [alsoLedger], a new payment through
-  /// an account you keep in the ledger gets its ledger entry too; with
-  /// [syncLedger], an already linked ledger entry follows the change.
-  Future<void> saveBiz(
-    Object record, {
-    bool alsoLedger = false,
-    bool syncLedger = true,
-  }) async {
-    _synced!.putBiz(record);
-    final key = bizKeyOf(record);
-    final m = ledgerMovements(book!.business)
-        .where((m) => m.key == key)
-        .firstOrNull;
-    if (m != null) {
-      final linked = [
-        for (final id in m.linkedIds)
-          ?book!.txns.where((t) => t.id == id).firstOrNull,
-      ];
-      if (linked.isEmpty && alsoLedger && !m.date.isBefore(book!.startDate)) {
-        final t = proposedTxn(m);
-        _synced!.putTxn(t);
-        _synced!.putBiz(m.linkedTo([t.id]));
-      } else if (linked.length == 1 && syncLedger) {
-        final t = linked.single;
-        if (t.amount != m.amount || t.date != m.date) {
-          _synced!.putTxn(t.copyWith(amount: m.amount, date: m.date));
-        }
+  /// Saves any business record. Money through your own accounts (the ones
+  /// in your ledger) is saved once, as a tagged ledger entry; company and
+  /// third-party accounts keep business-only records.
+  Future<void> saveBiz(Object record) async {
+    final id = switch (record) {
+      VendorPayment() => record.id,
+      ClientReceipt() => record.id,
+      ProjectExpense() => record.id,
+      _ => null,
+    };
+    final acc = switch (record) {
+      VendorPayment() => record.accountId,
+      ClientReceipt() => record.accountId,
+      ProjectExpense() => record.accountId,
+      _ => null,
+    };
+    if (id == null || acc == null) {
+      _synced!.putBiz(record);
+      return _bizChanged();
+    }
+    final txnId = txnIdOf(id);
+    final ledgerId = ledgerIdOf(acc);
+    final old = txnId == null
+        ? null
+        : book!.txns.where((t) => t.id == txnId).firstOrNull;
+    if (ledgerId == null) {
+      // Moved to a company or third-party account: the ledger entry stops
+      // being business money and the record lives on the business side.
+      if (old != null) {
+        _synced!.putTxn(withoutBizTag(old));
+        _synced!.putBiz(_withId(record, newId()));
+      } else {
+        _synced!.putBiz(record);
+      }
+      return _bizChanged();
+    }
+    final date = switch (record) {
+      VendorPayment() => record.date,
+      ClientReceipt() => record.date,
+      ProjectExpense() => record.date,
+      _ => today,
+    };
+    if (txnId == null && date.isBefore(book!.startDate)) {
+      // Before your ledger starts: it stays on the business side, on the
+      // tracker's account for this ledger account.
+      final tracker = book!.business.accounts
+          .where((a) => a.ledgerAccountId == ledgerId)
+          .firstOrNull;
+      if (tracker != null) {
+        _synced!.putBiz(switch (record) {
+          VendorPayment() => record.copyWith(accountId: tracker.id),
+          ClientReceipt() => record.copyWith(accountId: tracker.id),
+          ProjectExpense() => record.copyWith(accountId: tracker.id),
+          _ => record,
+        });
+        return _bizChanged();
       }
     }
+    if (txnId == null && !id.startsWith(txnPrefix)) {
+      // It was a business-only record (from the tracker); now it's in the
+      // ledger, so the tracker's copy goes.
+      if (book!.business.payments.any((p) => p.id == id) ||
+          book!.business.receipts.any((p) => p.id == id) ||
+          book!.business.expenses.any((p) => p.id == id)) {
+        _synced!.deleteBiz(record);
+      }
+    }
+    _synced!.putTxn(_ledgerEntryFor(record, ledgerId, old));
     await _bizChanged();
+  }
+
+  Object _withId(Object r, String id) => switch (r) {
+    VendorPayment() => r.copyWith(id: id),
+    ClientReceipt() => r.copyWith(id: id),
+    ProjectExpense() => r.copyWith(id: id),
+    _ => r,
+  };
+
+  /// The ledger entry for a business payment through your own account.
+  Txn _ledgerEntryFor(Object r, String accountId, Txn? old) {
+    final b = book!.business;
+    final (date, amount, what, projectId) = switch (r) {
+      VendorPayment() => (
+        r.date,
+        r.net,
+        [
+          b.vendor(r.vendorId)?.name,
+          if (r.milestone != null && r.milestone!.isNotEmpty) r.milestone,
+        ].whereType<String>().join(' - '),
+        r.projectId,
+      ),
+      ClientReceipt() => (
+        r.date,
+        r.amount,
+        [
+          b.project(r.projectId)?.client ?? 'Client',
+          if (r.description.isNotEmpty) r.description,
+        ].join(' - '),
+        r.projectId,
+      ),
+      ProjectExpense() => (r.date, r.amount, r.item, r.projectId),
+      _ => throw ArgumentError('$r'),
+    };
+    final company = b.project(projectId)?.company;
+    final out = r is! ClientReceipt;
+    final tag = tagFromRecord(r, was: old?.business);
+    if (old != null) {
+      return withBizTag(
+        old.copyWith(
+          date: date,
+          amount: amount,
+          accountId: accountId,
+          description: old.description.isEmpty ? what : old.description,
+        ),
+        tag,
+      );
+    }
+    final personal =
+        company == null || normalizeName(company) == normalizeName('Personal');
+    return Txn(
+      id: newId(),
+      date: date,
+      type: out ? TxnType.expense : TxnType.income,
+      amount: amount,
+      accountId: accountId,
+      description: what,
+      category: businessCategory,
+      entity: company,
+      claim: out && !personal ? Claim.toClaim : Claim.none,
+      business: tag,
+    );
+  }
+
+  /// Tags a ledger entry as business money.
+  Future<void> tagTxn(String txnId, BizTag tag) async {
+    final t = book!.txns.firstWhere((x) => x.id == txnId);
+    _synced!.putTxn(withBizTag(t, tag));
+    await _bizChanged();
+  }
+
+  /// Makes a ledger entry personal again (a Lent entry goes back to Lent).
+  Future<void> untagTxn(String txnId) async {
+    final t = book!.txns.firstWhere((x) => x.id == txnId);
+    _synced!.putTxn(withoutBizTag(t));
+    await _bizChanged();
+  }
+
+  /// Settles tracker records with the bank's entries: the bank's entries
+  /// carry the tags and the tracker's copies go. With [addMissing], what
+  /// the bank doesn't have becomes one new ledger entry.
+  Future<void> settle(
+    SettleGroup g, {
+    List<Txn>? use,
+    bool addMissing = false,
+  }) async {
+    _applyPlan(
+      planSettle(book!, g, use: use, addMissing: addMissing, newId: newId),
+    );
+    _synced!.saveBizSettings();
+    await _bizChanged();
+  }
+
+  void _applyPlan(SettlePlan plan) {
+    // Remembered so importing the tracker again doesn't bring them back.
+    book!.business.ignoredLinks.addAll(plan.settledKeys);
+    for (final r in plan.remove) {
+      _synced!.deleteBiz(r);
+    }
+    for (final t in plan.tagged) {
+      _synced!.putTxn(t);
+    }
+    if (plan.added != null) _synced!.putTxn(plan.added!);
+  }
+
+  /// Settles every group whose bank entries add up exactly.
+  Future<void> settleAllExact() async {
+    for (final g in bizTodo.exact) {
+      _applyPlan(planSettle(book!, g, newId: newId));
+    }
+    _synced!.saveBizSettings();
+    await _bizChanged();
+  }
+
+  /// Keeps tracker records as they are (paid some way the ledger doesn't
+  /// show). They stop being asked about.
+  Future<void> keepAsIs(SettleGroup g) async {
+    book!.business.ignoredLinks.addAll(g.records.map(keepKey));
+    await saveBizSettings();
+  }
+
+  /// "Not business": stops suggesting a ledger entry.
+  Future<void> notBusiness(String txnId) async {
+    book!.business.ignoredLinks.add('$txnPrefix$txnId');
+    await saveBizSettings();
   }
 
   /// The client said yes: every quoted line on the project becomes
@@ -647,18 +845,28 @@ class AppState extends ChangeNotifier {
     await _bizChanged();
   }
 
-  /// Deletes a business record. Its linked ledger entries stay unless
-  /// [alsoLedger].
+  /// Deletes a business record. For money in your ledger, [alsoLedger]
+  /// deletes the ledger entry too; otherwise it stays as a personal entry.
   Future<void> deleteBiz(Object record, {bool alsoLedger = false}) async {
-    if (alsoLedger) {
-      final m = ledgerMovements(book!.business)
-          .where((m) => m.key == bizKeyOf(record))
-          .firstOrNull;
-      for (final id in m?.linkedIds ?? const <String>[]) {
-        _synced!.deleteTxn(id);
+    final id = switch (record) {
+      VendorPayment() => record.id,
+      ClientReceipt() => record.id,
+      ProjectExpense() => record.id,
+      _ => null,
+    };
+    final txnId = id == null ? null : txnIdOf(id);
+    if (txnId != null) {
+      final t = book!.txns.where((x) => x.id == txnId).firstOrNull;
+      if (t != null) {
+        if (alsoLedger) {
+          _synced!.deleteTxn(t.id);
+        } else {
+          _synced!.putTxn(withoutBizTag(t));
+        }
       }
+    } else {
+      _synced!.deleteBiz(record);
     }
-    _synced!.deleteBiz(record);
     await _bizChanged();
   }
 
@@ -693,6 +901,8 @@ class AppState extends ChangeNotifier {
       ),
     );
     b.ignoredLinks.addAll(book!.business.ignoredLinks);
+    // Lines keep the ids your tags use; settled records stay settled.
+    carryOver(book!.business, b);
     for (final c in imp.companies) {
       if (!book!.entities.any((e) => normalizeName(e) == normalizeName(c))) {
         book!.entities.add(c);
@@ -702,39 +912,6 @@ class AppState extends ChangeNotifier {
     _synced!.replaceBusiness(b);
     bizPage = BizSection.dashboard;
     await _bizChanged();
-  }
-
-  /// Approves a ledger-link suggestion.
-  Future<void> approveLink(
-    LinkSuggestion s, {
-    LinkFix fix = LinkFix.link,
-  }) async {
-    final m = s.movement;
-    switch (s.kind) {
-      case LinkKind.match:
-        _synced!.putBiz(m!.linkedTo([s.txn!.id]));
-      case LinkKind.missing:
-        _synced!.putTxn(s.proposed!);
-        _synced!.putBiz(m!.linkedTo([s.proposed!.id]));
-      case LinkKind.amountDiffers || LinkKind.drifted:
-        if (fix == LinkFix.ledgerFollows) {
-          _synced!.putTxn(s.txn!.copyWith(amount: m!.amount, date: m.date));
-        }
-        if (fix == LinkFix.unlink) {
-          _synced!.putBiz(m!.linkedTo(const []));
-        } else {
-          _synced!.putBiz(m!.linkedTo([s.txn!.id]));
-        }
-      case LinkKind.onlyInLedger || LinkKind.linked:
-        break;
-    }
-    await _bizChanged();
-  }
-
-  /// Stops showing a suggestion.
-  Future<void> ignoreLink(LinkSuggestion s) async {
-    book!.business.ignoredLinks.add(s.ignoreKey);
-    await saveBizSettings();
   }
 
   Future<void> linkBizAccount(String bizAccountId, String? ledgerId) async {
@@ -902,6 +1079,8 @@ class AppState extends ChangeNotifier {
       if (report.applied > 0) {
         _quick = null;
         _bizFigures = null;
+        _bizBook = null;
+        _bizTodo = null;
       }
     } on SyncError catch (e) {
       syncError = e.message;

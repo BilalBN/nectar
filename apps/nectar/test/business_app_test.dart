@@ -110,17 +110,20 @@ void main() {
     );
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
-    expect(find.text('Pay a vendor'), findsOneWidget);
+    expect(find.text('Pay a vendor'), findsWidgets);
     await tester.tap(find.byKey(const Key('bizSave')));
     await tester.pumpAndSettle();
-    final p = store.book!.business.payments.single;
-    expect(p.net, r(9000)); // what left the bank
-    expect(p.lineId, 'l1');
-    expect(p.tds, greaterThan(0)); // the vendor's usual 10%
-    // HDFC is in the ledger, so the payment is there too, linked.
+    // HDFC is in your ledger: the payment is kept once, as a tagged entry.
+    expect(store.book!.business.payments, isEmpty);
     expect(store.book!.txns.length, before + 1);
-    expect(p.ledgerTxnIds.single, store.book!.txns.last.id);
-    expect(store.book!.txns.last.amount, r(9000));
+    final t = store.book!.txns.last;
+    expect(t.amount, r(9000)); // what left the bank
+    expect(t.business!.vendorId, 'vendor-studio');
+    expect(t.business!.lineId, 'l1');
+    final p = state.bizBook.payments.single;
+    expect(p.id, 'txn:${t.id}');
+    expect(p.net, r(9000));
+    expect(p.tds, greaterThan(0)); // the vendor's usual 10%
     expect(tester.takeException(), isNull);
   });
 
@@ -139,7 +142,7 @@ void main() {
     }
     await tester.tap(find.text('More').last);
     await tester.pumpAndSettle();
-    for (final p in ['tax', 'accounts', 'links']) {
+    for (final p in ['tax', 'accounts', 'toTag']) {
       await tester.tap(find.byKey(Key('bizmore-$p')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: p);
@@ -148,13 +151,85 @@ void main() {
     }
     state.goBiz(BizSection.projects, project: 'proj-p1');
     await tester.pumpAndSettle();
-    expect(find.text('To collect from client'), findsOneWidget);
+    expect(find.byKey(const Key('projCollected')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Home').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('modePersonal')).first);
     await tester.pumpAndSettle();
     expect(state.businessMode, isFalse);
+  });
+
+  testWidgets('To tag: settle the tracker with the bank, and a loan that '
+      'was business', (tester) async {
+    final book = bookWithBusiness();
+    book.parties.add(Party(id: 'party-studio', name: 'Studio'));
+    book.business.payments.add(
+      VendorPayment(
+        id: 'vp-sheet',
+        projectId: 'proj-p1',
+        date: d(5),
+        vendorId: 'vendor-studio',
+        lineId: 'l1',
+        base: r(20000),
+        accountId: 'bacc-hdfc',
+      ),
+    );
+    Txn t(String id, int day, num amount, String what, [TxnType? type]) =>
+        Txn(
+          id: id,
+          date: d(day),
+          type: type ?? TxnType.expense,
+          amount: r(amount),
+          accountId: 'acc-hdfc-bank',
+          description: what,
+          partyId: type == TxnType.lent ? 'party-studio' : null,
+        );
+    book.txns.addAll([
+      t('m1', 5, 8000, 'Studio wall'),
+      t('m2', 12, 12000, 'Paid Studio'),
+      t('lent1', 15, 5000, 'Studio', TxnType.lent),
+    ]);
+    final (state, store) = await startApp(tester, book: book);
+    await tester.tap(find.byKey(const Key('modeBusiness')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('needsYou')), findsOneWidget);
+    expect(find.byKey(const Key('pipeline')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    state.goBiz(BizSection.toTag);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final key = 'pay|vendor-studio|proj-p1';
+    await tester.tap(find.byKey(Key('useBank-$key')));
+    await tester.pumpAndSettle();
+    final b = store.book!;
+    expect(b.business.payments, isEmpty);
+    expect(
+      b.txns.where((x) => x.business?.vendorId == 'vendor-studio'),
+      hasLength(2),
+    );
+    expect(state.biz.vendors['vendor-studio']!.paid, r(20000));
+
+    // The loan to Studio was really a payment for the work.
+    await tester.tap(find.byKey(const Key('tag-lent1')));
+    await tester.pumpAndSettle();
+    expect(find.text('This was a vendor payment'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('bizSave')));
+    await tester.pumpAndSettle();
+    var lent = store.book!.txns.firstWhere((x) => x.id == 'lent1');
+    expect(lent.type, TxnType.expense);
+    expect(lent.amount, r(5000));
+    expect(lent.business!.wasType, TxnType.lent);
+    // 5,000 from the bank, with the line's 18% GST and Studio's 10% TDS.
+    expect(state.biz.vendors['vendor-studio']!.paid, r(20000) + r(5463));
+
+    // And back again.
+    await state.untagTxn('lent1');
+    lent = store.book!.txns.firstWhere((x) => x.id == 'lent1');
+    expect(lent.type, TxnType.lent);
+    expect(lent.business, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Mac: the Lock button locks right away', (tester) async {

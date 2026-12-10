@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../../state/app_state.dart';
+import '../business/inbox.dart';
 import '../entry_editor.dart';
 import '../format.dart';
 import '../theme.dart';
@@ -177,6 +178,9 @@ class _LedgerPageState extends State<LedgerPage> {
     title: 'Edit entry',
     onSave: (d) => state.saveDraft(d, editingId: t.id),
     onDelete: () => state.deleteTxn(t.id),
+    footer: t.type == TxnType.transfer
+        ? null
+        : BusinessTagButton(state: state, txn: t, closeFirst: true),
   );
 
   Widget _filters(NectarBook b, bool narrow) {
@@ -328,8 +332,16 @@ class _Detail extends StatelessWidget {
           ),
           row('Claim', t.claim == Claim.none ? null : t.claim.label),
           row('Party', b.party(t.partyId)?.name),
+          row(
+            'Business',
+            t.business == null ? null : tagSummary(state.bizBook, t.business!),
+          ),
           row('Notes', t.notes),
           row('From sheet', t.sheetRef),
+          if (t.type != TxnType.transfer) ...[
+            const SizedBox(height: 10),
+            BusinessTagButton(state: state, txn: t),
+          ],
           const SizedBox(height: 12),
           Row(
             children: [

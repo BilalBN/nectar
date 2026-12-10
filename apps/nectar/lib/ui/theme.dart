@@ -19,6 +19,12 @@ abstract final class NColors {
   static const danger = Color(0xFFB42318);
   static const info = Color(0xFF2448B5);
   static const infoTint = Color(0xFFEAF0FF);
+
+  /// The business side's accent: deep blue, so you always know which side
+  /// you're on. Personal stays green.
+  static const biz = Color(0xFF1E3A8A);
+  static const bizDark = Color(0xFF162B66);
+  static const bizTint = Color(0xFFE7ECF8);
 }
 
 /// A colour pair per company so entries are recognisable at a glance.
@@ -38,10 +44,13 @@ abstract final class NColors {
   }
 }
 
-ThemeData nectarTheme() {
+/// The app's theme. On the business side the accent turns deep blue; the
+/// switch between the two fades (MaterialApp animates theme changes).
+ThemeData nectarTheme({bool business = false}) {
+  final accent = business ? NColors.biz : NColors.accent;
   final scheme = ColorScheme.fromSeed(
-    seedColor: NColors.accent,
-    primary: NColors.accent,
+    seedColor: accent,
+    primary: accent,
     surface: NColors.surface,
     error: NColors.danger,
   );
@@ -73,13 +82,13 @@ ThemeData nectarTheme() {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: NColors.accent, width: 1.5),
+        borderSide: BorderSide(color: accent, width: 1.5),
       ),
       labelStyle: const TextStyle(color: NColors.muted),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: NColors.accent,
+        backgroundColor: accent,
         foregroundColor: Colors.white,
         minimumSize: const Size(0, 40),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),

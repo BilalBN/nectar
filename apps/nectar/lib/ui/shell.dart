@@ -127,7 +127,12 @@ class _ShellState extends State<Shell> {
                         ],
                       ),
                     ),
-                    Expanded(child: s.businessMode ? bizPage(s) : _page(s)),
+                    Expanded(
+                      child: ModeFade(
+                        business: s.businessMode,
+                        child: s.businessMode ? bizPage(s) : _page(s),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -178,11 +183,7 @@ class _Sidebar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               child: Row(
                 children: [
-                  Icon(
-                    icon,
-                    size: 18,
-                    color: on ? NColors.accent : NColors.muted,
-                  ),
+                  Icon(icon, size: 18, color: on ? NColors.biz : NColors.muted),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -193,6 +194,25 @@ class _Sidebar extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (p == BizSection.toTag && state.bizTodo.count > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: NColors.bizTint,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${state.bizTodo.count}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: NColors.biz,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -266,21 +286,55 @@ class _Sidebar extends StatelessWidget {
       );
     }
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 260),
       width: 220,
-      decoration: const BoxDecoration(
-        color: NColors.sidebar,
-        border: Border(right: BorderSide(color: NColors.border)),
+      decoration: BoxDecoration(
+        color: state.businessMode ? const Color(0xFFECEEF3) : NColors.sidebar,
+        border: const Border(right: BorderSide(color: NColors.border)),
       ),
       padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(10, 0, 10, 12),
-            child: Text(
-              'Nectar',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+            child: Row(
+              children: [
+                const Text(
+                  'Nectar',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 240),
+                    child: state.businessMode
+                        ? Container(
+                            key: const ValueKey('bizTag'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: NColors.biz,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'Business',
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(key: ValueKey('personalTag')),
+                  ),
+                ),
+              ],
             ),
           ),
           ModeSwitch(state: state),

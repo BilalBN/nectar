@@ -188,6 +188,7 @@ class CostLine {
   Paise get payable => roundRupee(cost * (1 + vendorGstPct));
 
   CostLine copyWith({
+    String? id,
     String? item,
     String? vendorId,
     String? work,
@@ -200,7 +201,7 @@ class CostLine {
     bool clearOverride = false,
     String? notes,
   }) => CostLine(
-    id: id,
+    id: id ?? this.id,
     projectId: projectId,
     item: item ?? this.item,
     vendorId: vendorId ?? this.vendorId,
@@ -307,12 +308,16 @@ class ClientReceipt {
   Paise get netExpected => invoiceTotal - tds;
   Paise get variance => amount - netExpected;
 
-  ClientReceipt copyWith({List<String>? ledgerTxnIds}) => ClientReceipt(
-    id: id,
+  ClientReceipt copyWith({
+    List<String>? ledgerTxnIds,
+    String? id,
+    String? accountId,
+  }) => ClientReceipt(
+    id: id ?? this.id,
     projectId: projectId,
     date: date,
     amount: amount,
-    accountId: accountId,
+    accountId: accountId ?? this.accountId,
     description: description,
     invoiceNo: invoiceNo,
     mode: mode,
@@ -343,7 +348,9 @@ class VendorPayment {
   });
 
   final String id;
-  final String projectId;
+
+  /// Null for an advance: paid before the work was tied to a project.
+  final String? projectId;
   final DateTime date;
   final String vendorId;
 
@@ -367,13 +374,34 @@ class VendorPayment {
   /// What left the bank.
   Paise get net => gross - tds;
 
-  VendorPayment copyWith({List<String>? ledgerTxnIds}) => VendorPayment(
+  /// The same payment against another cost line.
+  VendorPayment withLine(String? lineId) => VendorPayment(
     id: id,
     projectId: projectId,
     date: date,
     vendorId: vendorId,
     base: base,
     accountId: accountId,
+    lineId: lineId,
+    milestone: milestone,
+    gstPct: gstPct,
+    tdsPct: tdsPct,
+    vendorInvoiceNo: vendorInvoiceNo,
+    notes: notes,
+    ledgerTxnIds: ledgerTxnIds,
+  );
+
+  VendorPayment copyWith({
+    List<String>? ledgerTxnIds,
+    String? id,
+    String? accountId,
+  }) => VendorPayment(
+    id: id ?? this.id,
+    projectId: projectId,
+    date: date,
+    vendorId: vendorId,
+    base: base,
+    accountId: accountId ?? this.accountId,
     lineId: lineId,
     milestone: milestone,
     gstPct: gstPct,
@@ -406,8 +434,8 @@ class BizTransfer {
   final String? notes;
   final List<String> ledgerTxnIds;
 
-  BizTransfer copyWith({List<String>? ledgerTxnIds}) => BizTransfer(
-    id: id,
+  BizTransfer copyWith({List<String>? ledgerTxnIds, String? id}) => BizTransfer(
+    id: id ?? this.id,
     date: date,
     fromId: fromId,
     toId: toId,
@@ -450,15 +478,19 @@ class ProjectExpense {
   final String? notes;
   final List<String> ledgerTxnIds;
 
-  ProjectExpense copyWith({List<String>? ledgerTxnIds}) => ProjectExpense(
-    id: id,
+  ProjectExpense copyWith({
+    List<String>? ledgerTxnIds,
+    String? id,
+    String? accountId,
+  }) => ProjectExpense(
+    id: id ?? this.id,
     projectId: projectId,
     date: date,
     item: item,
     category: category,
     amount: amount,
     billable: billable,
-    accountId: accountId,
+    accountId: accountId ?? this.accountId,
     paidBy: paidBy,
     reimbursed: reimbursed,
     notes: notes,
@@ -477,6 +509,7 @@ class BizDocument {
     this.amount,
     this.vendorId,
     this.notes,
+    this.dueDate,
   });
 
   final String id;
@@ -484,6 +517,9 @@ class BizDocument {
   final DocType type;
   final String number;
   final DateTime? date;
+
+  /// For your invoice: when the client should have paid by.
+  final DateTime? dueDate;
   final Paise? amount;
   final String? vendorId;
   final String? notes;

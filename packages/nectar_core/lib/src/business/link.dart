@@ -67,7 +67,7 @@ class BizMovement {
 /// Every business movement through accounts you keep in the ledger.
 List<BizMovement> ledgerMovements(BusinessBook b) {
   String? ledgerOf(String accountId) => b.account(accountId)?.ledgerAccountId;
-  String code(String projectId) => b.project(projectId)?.code ?? '';
+  String code(String? projectId) => b.project(projectId)?.code ?? '';
   final out = <BizMovement>[];
 
   for (final r in b.receipts) {

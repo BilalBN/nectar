@@ -116,8 +116,12 @@ class _PhoneShellState extends State<PhoneShell> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (s.businessMode) return PhoneBizShell(state: s);
+  Widget build(BuildContext context) => ModeFade(
+    business: s.businessMode,
+    child: s.businessMode ? PhoneBizShell(state: s) : _personal(context),
+  );
+
+  Widget _personal(BuildContext context) {
     // A widget button asked for quick add.
     final ask = s.pendingAdd;
     if (ask != null) {

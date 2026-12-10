@@ -223,21 +223,30 @@ class TileGrid extends StatelessWidget {
 
 /// Two panels side by side on the Mac, stacked on a phone.
 class TwoUp extends StatelessWidget {
-  const TwoUp(this.left, this.right, {super.key});
+  const TwoUp(this.left, this.right, {super.key, this.sameHeight = false});
   final Widget left, right;
+
+  /// Side by side, both boxes as tall as the taller one.
+  final bool sameHeight;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => c.maxWidth > 900
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: left),
-              const SizedBox(width: 16),
-              Expanded(child: right),
-            ],
-          )
-        : Column(children: [left, const SizedBox(height: 16), right]),
+    builder: (context, c) {
+      if (c.maxWidth <= 900) {
+        return Column(children: [left, const SizedBox(height: 16), right]);
+      }
+      final row = Row(
+        crossAxisAlignment: sameHeight
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 16),
+          Expanded(child: right),
+        ],
+      );
+      return sameHeight ? IntrinsicHeight(child: row) : row;
+    },
   );
 }
 

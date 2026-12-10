@@ -44,10 +44,16 @@ class NectarApp extends StatelessWidget {
   final AppState state;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, _) => _app(state.book != null && state.businessMode),
+  );
+
+  Widget _app(bool business) => MaterialApp(
     title: 'Nectar',
     debugShowCheckedModeBanner: false,
-    theme: nectarTheme(),
+    theme: nectarTheme(business: business),
+    themeAnimationDuration: const Duration(milliseconds: 280),
     home: ListenableBuilder(
       listenable: state,
       builder: (context, _) {

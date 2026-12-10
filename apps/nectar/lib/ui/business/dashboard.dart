@@ -11,10 +11,6 @@ import 'area.dart';
 import 'import_sheet.dart';
 import 'pages.dart';
 
-/// Ledger-link suggestions that want a decision.
-int openLinkCount(AppState s) =>
-    suggestLinks(s.book!).where((x) => x.kind != LinkKind.linked).length;
-
 /// "Add" menu used on several business pages.
 class BizAddButton extends StatelessWidget {
   const BizAddButton({super.key, required this.state, this.projectId});
@@ -70,7 +66,7 @@ class BizDashboard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = state;
-    final b = s.book!.business;
+    final b = s.bizBook;
     final pad = EdgeInsets.all(isNarrow(context) ? 16 : 24);
     if (b.isEmpty) {
       return ListView(
@@ -129,15 +125,7 @@ class BizDashboard extends StatelessWidget {
     final narrow = isNarrow(context);
     final owing = f.projects.values.where((p) => p.clientBalance > 100).toList()
       ..sort((a, b) => b.clientBalance.compareTo(a.clientBalance));
-    final links = openLinkCount(s);
     final keep = f.keepAfterTax(companies);
-    final byStage = <ProjectStage, int>{
-      for (final p in b.projects) f.stageOf(p.id): 0,
-    };
-    for (final p in b.projects) {
-      final st = f.stageOf(p.id);
-      byStage[st] = byStage[st]! + 1;
-    }
 
     return ListView(
       padding: pad,
@@ -149,31 +137,6 @@ class BizDashboard extends StatelessWidget {
               '${b.projects.length} projects · '
               '${f.activeProjects} active',
         ),
-        if (links > 0) ...[
-          Panel(
-            color: NColors.warnTint,
-            borderColor: NColors.warnBorder,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                const Icon(Icons.link, color: NColors.warn, size: 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '$links business ${links == 1 ? 'payment needs' : 'payments need'} '
-                    'a look against your personal ledger.',
-                    style: const TextStyle(color: NColors.warn),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => s.goBiz(BizSection.links),
-                  child: const Text('Check'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
         TileGrid(
           tiles: [
             StatTile(
@@ -181,16 +144,21 @@ class BizDashboard extends StatelessWidget {
               label: 'To collect from clients',
               value: money(f.clientsOwe),
               warn: f.clientsOwe > 0,
-              footnote: Text('${owing.length} projects waiting'),
-              onTap: () => s.goBiz(BizSection.projects),
+              footnote: Text(
+                '${owing.length} ${owing.length == 1 ? 'project' : 'projects'} waiting',
+              ),
+              onTap: () =>
+                  s.goBiz(BizSection.projects, stage: ProjectStage.invoiced),
             ),
             StatTile(
+              key: const Key('vendorsOwed'),
               label: 'To pay vendors',
               value: money(f.vendorsOwed),
               footnote: Text('Paid so far ${money(f.paidVendorsGross)}'),
               onTap: () => s.goBiz(BizSection.vendors),
             ),
             StatTile(
+              key: const Key('cashProfit'),
               label: 'Cash from projects',
               value: money(f.cashProfit),
               footnote: const Text('In from clients, less paid out'),
@@ -198,7 +166,7 @@ class BizDashboard extends StatelessWidget {
             ),
             StatTile(
               key: const Key('keepAfterTax'),
-              label: 'What you\'ll keep after tax',
+              label: "What you'll keep after tax",
               value: money(keep),
               footnote: const Text('Once GST and TDS settle'),
               onTap: () => s.goBiz(BizSection.tax),
@@ -206,109 +174,9 @@ class BizDashboard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        TaxSummary(state: s),
+        TwoUp(sameHeight: true, NeedsYou(state: s), Pipeline(state: s)),
         const SizedBox(height: 16),
-        Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionTitle(
-                'Projects',
-                trailing: TextButton(
-                  onPressed: () => s.goBiz(BizSection.projects),
-                  child: const Text('All projects'),
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final st in [
-                    ...ProjectStage.flow,
-                    ProjectStage.cancelled,
-                  ])
-                    if ((byStage[st] ?? 0) > 0)
-                      Chip2.quiet('${st.label} ${byStage[st]}'),
-                ],
-              ),
-              const SizedBox(height: 10),
-              KeyValue(
-                'Selling price, approved work',
-                Text('${money(f.selling)} · margin ${pct(f.marginPct)}'),
-              ),
-              KeyValue('Estimates not yet approved', MoneyText(f.pendingScope)),
-              KeyValue(
-                'Money held by third parties',
-                MoneyText(f.heldByThirdParties),
-              ),
-            ],
-          ),
-        ),
-        if (owing.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Panel(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: SectionTitle('Waiting on clients'),
-                ),
-                for (final p in owing)
-                  InkWell(
-                    onTap: () =>
-                        s.goBiz(BizSection.projects, project: p.project.id),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 9,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${p.project.code} · ${p.project.name}',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 6,
-                                  children: [
-                                    Chip2.entity(p.project.company ?? '-'),
-                                    payStatusChip(p.payStatus),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              MoneyText(p.clientBalance, bold: true),
-                              Text(
-                                'of ${money(p.expected)}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: NColors.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
+        TaxSummary(state: s),
         const SizedBox(height: 16),
         Panel(
           padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
@@ -317,16 +185,16 @@ class BizDashboard extends StatelessWidget {
             children: [
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12),
-                child: SectionTitle('By company'),
+                child: SectionTitle('By who does the work'),
               ),
               BizTable(
                 columns: const [
-                  'Company',
+                  'Done by',
                   'Projects',
-                  'Selling',
+                  'Price',
                   'To collect',
                   'To pay vendors',
-                  'Profit after expenses',
+                  'Profit',
                 ],
                 numeric: const {1, 2, 3, 4, 5},
                 flex: const [3, 2, 3, 3, 3, 3],
@@ -347,6 +215,261 @@ class BizDashboard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What needs you now, most urgent first. Each line opens where it's done.
+class NeedsYou extends StatelessWidget {
+  const NeedsYou({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final f = s.biz;
+    final today = s.today;
+    final items = <(IconData, Color, String, String?, VoidCallback)>[];
+
+    for (final (d, p) in f.overdueInvoices(today)) {
+      final days = today.difference(d.dueDate!).inDays;
+      items.add((
+        Icons.schedule,
+        NColors.danger,
+        'Invoice ${d.number} · ${p.project.code} is $days ${days == 1 ? 'day' : 'days'} overdue',
+        '${money(p.clientBalance)} to collect',
+        () => s.goBiz(BizSection.projects, project: p.project.id),
+      ));
+    }
+    final todo = s.bizTodo;
+    if (todo.count > 0) {
+      final settle = todo.exact.length + todo.differing.length;
+      items.add((
+        Icons.sell_outlined,
+        NColors.biz,
+        [
+          if (todo.inbox.isNotEmpty)
+            '${todo.inbox.length} ${todo.inbox.length == 1 ? 'payment looks' : 'payments look'} like business',
+          if (settle > 0)
+            '$settle tracker ${settle == 1 ? 'record' : 'records'} to settle with the bank',
+        ].join(', '),
+        'Tag them so each payment is kept once',
+        () => s.goBiz(BizSection.toTag),
+      ));
+    }
+    // The next TDS deposit, or one that fell due in the last week.
+    final due = f.vendorTdsDue
+        .where(
+          (d) =>
+              d.amount > 0 &&
+              !d.dueBy.isBefore(today.subtract(const Duration(days: 7))),
+        )
+        .toList();
+    if (due.isNotEmpty) {
+      final d = due.first;
+      final days = d.dueBy.difference(today).inDays;
+      items.add((
+        Icons.account_balance_outlined,
+        days <= 3 ? NColors.danger : NColors.warn,
+        days < 0
+            ? 'TDS ${moneyExact(d.amount)} was due by ${shortDate(d.dueBy)}'
+            : 'TDS ${moneyExact(d.amount)} to deposit by ${shortDate(d.dueBy)}',
+        days < 0
+            ? 'If you haven\'t deposited it yet, do it now'
+            : days == 0
+            ? 'Due today'
+            : 'In $days ${days == 1 ? 'day' : 'days'}',
+        () => s.goBiz(BizSection.tax),
+      ));
+    }
+    final waiting = f.projects.values
+        .where((p) => f.stageOf(p.project.id) == ProjectStage.estimate)
+        .toList();
+    if (waiting.isNotEmpty) {
+      final value = waiting.fold<Paise>(0, (a, p) => a + p.pendingScope);
+      items.add((
+        Icons.hourglass_empty,
+        NColors.muted,
+        '${waiting.length} ${waiting.length == 1 ? 'estimate' : 'estimates'} waiting for the client',
+        '${money(value)} in all',
+        () => s.goBiz(BizSection.projects, stage: ProjectStage.estimate),
+      ));
+    }
+
+    return Panel(
+      key: const Key('needsYou'),
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: SectionTitle('Needs you'),
+          ),
+          if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(12, 4, 12, 10),
+              child: EmptyNote('Nothing right now.'),
+            ),
+          for (final (icon, color, title, sub, onTap) in items)
+            InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 18, color: color),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: const TextStyle(fontWeight: FontWeight.w500),
+                          ),
+                          if (sub != null) muted(sub),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: NColors.muted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Projects by stage as one bar: how much is at each step, from estimate
+/// to paid. Tap a stage to see its projects.
+class Pipeline extends StatelessWidget {
+  const Pipeline({super.key, required this.state});
+  final AppState state;
+
+  static const _colors = {
+    ProjectStage.estimate: Color(0xFFB8C2D9),
+    ProjectStage.approved: Color(0xFF6F86C4),
+    ProjectStage.invoiced: Color(0xFFD99A3B),
+    ProjectStage.paid: Color(0xFF2E8C74),
+    ProjectStage.done: Color(0xFF8FBFAF),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final pipe = s.biz.pipeline;
+    final stages = [
+      for (final st in ProjectStage.flow)
+        if ((pipe[st]?.$1 ?? 0) > 0) st,
+    ];
+    final total = stages.fold<Paise>(0, (a, st) => a + pipe[st]!.$2);
+    String what(ProjectStage st) => switch (st) {
+      ProjectStage.estimate => 'quoted, not approved',
+      ProjectStage.approved => 'approved, not invoiced',
+      ProjectStage.invoiced => 'still to collect',
+      ProjectStage.paid => 'collected',
+      ProjectStage.done => 'collected, closed',
+      ProjectStage.cancelled => '',
+    };
+    return Panel(
+      key: const Key('pipeline'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionTitle(
+            'Pipeline',
+            trailing: TextButton(
+              onPressed: () => s.goBiz(BizSection.projects),
+              child: const Text('All projects'),
+            ),
+          ),
+          if (stages.isEmpty)
+            const EmptyNote('No projects yet.')
+          else ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(
+                height: 14,
+                child: Row(
+                  children: [
+                    for (final st in stages)
+                      Expanded(
+                        // At least a sliver for a stage with projects.
+                        flex: total == 0
+                            ? 1
+                            : (pipe[st]!.$2 * 1000 ~/ total).clamp(20, 1000),
+                        child: InkWell(
+                          onTap: () => s.goBiz(BizSection.projects, stage: st),
+                          child: Container(color: _colors[st]),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            for (final st in stages)
+              InkWell(
+                key: Key('pipe-${st.name}'),
+                onTap: () => s.goBiz(BizSection.projects, stage: st),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: _colors[st],
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: '${st.label} ${pipe[st]!.$1}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              TextSpan(
+                                text: '  ${what(st)}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: NColors.muted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        money(pipe[st]!.$2),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }
