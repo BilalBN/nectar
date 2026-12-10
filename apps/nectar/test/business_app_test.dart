@@ -232,6 +232,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Profit and loss: projects, what you keep, TDS and where',
+      (tester) async {
+    final book = bookWithBusiness();
+    book.business.payments.add(
+      VendorPayment(
+        id: 'vp-tds',
+        projectId: 'proj-p1',
+        date: d(5),
+        vendorId: 'vendor-studio',
+        lineId: 'l1',
+        base: r(10000),
+        tdsPct: 0.1,
+        accountId: 'bacc-antcep',
+      ),
+    );
+    final (state, store) = await startApp(tester, book: book);
+    await tester.tap(find.byKey(const Key('modeBusiness')));
+    await tester.pumpAndSettle();
+    state.goBiz(BizSection.pnl);
+    await tester.pumpAndSettle();
+    expect(find.text('Profit and loss'), findsWidgets);
+    expect(find.byKey(const Key('pnlTable')), findsOneWidget);
+    expect(find.byKey(const Key('holdToday')), findsOneWidget);
+    expect(find.byKey(const Key('holdAtEnd')), findsOneWidget);
+    final f = state.biz;
+    expect(f.inBankAtEnd + f.clientTdsAtEnd, f.netMargin);
+
+    final month = f.vendorTdsDue.single.key;
+    final row = find.byKey(Key('tdsMonth-$month'));
+    await tester.dragUntilVisible(
+      row,
+      find.byType(ListView).last,
+      const Offset(0, -300),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final mark = find.byKey(Key('tdsDeposit-$month'));
+    await tester.ensureVisible(mark);
+    await tester.pumpAndSettle();
+    await tester.tap(mark);
+    await tester.pumpAndSettle();
+    expect(store.book!.business.tdsDeposited, contains(month));
+    expect(state.biz.vendorTdsOpen, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Mac: the Lock button locks right away', (tester) async {
     final (state, _) = await startApp(tester, book: sampleBook());
     expect(find.byKey(const Key('lockButton')), findsNothing); // lock is off

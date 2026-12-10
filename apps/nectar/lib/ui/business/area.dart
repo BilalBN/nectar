@@ -9,6 +9,7 @@ import 'dashboard.dart';
 import 'forms.dart';
 import 'pages.dart';
 import 'inbox.dart';
+import 'pnl.dart';
 import 'projects.dart';
 
 /// Personal | Business, as a sliding switch. The thumb slides across and
@@ -106,6 +107,7 @@ const bizNav = <(BizSection, String, IconData)>[
   (BizSection.projects, 'Projects', Icons.work_outline),
   (BizSection.vendors, 'Vendors', Icons.groups_outlined),
   (BizSection.money, 'Money in and out', Icons.swap_vert),
+  (BizSection.pnl, 'Profit and loss', Icons.trending_up),
   (BizSection.tax, 'GST and TDS', Icons.account_balance_outlined),
   (BizSection.accounts, 'Accounts', Icons.savings_outlined),
   (BizSection.toTag, 'To tag', Icons.sell_outlined),
@@ -116,6 +118,7 @@ Widget bizPage(AppState s) => switch (s.bizPage) {
   BizSection.projects => ProjectsPage(state: s),
   BizSection.vendors => VendorsPage(state: s),
   BizSection.money => MoneyPage(state: s),
+  BizSection.pnl => PnlPage(state: s),
   BizSection.tax => TaxPage(state: s),
   BizSection.accounts => BizAccountsPage(state: s),
   BizSection.toTag => ToTagPage(state: s),

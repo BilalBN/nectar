@@ -8,7 +8,16 @@ import 'store.dart';
 import 'sync_api.dart';
 
 /// Pages of the business side.
-enum BizSection { dashboard, projects, vendors, money, tax, accounts, toTag }
+enum BizSection {
+  dashboard,
+  projects,
+  vendors,
+  money,
+  pnl,
+  tax,
+  accounts,
+  toTag,
+}
 
 /// How to settle a business payment whose ledger entry disagrees.
 enum LinkFix {
@@ -873,6 +882,13 @@ class AppState extends ChangeNotifier {
   Future<void> saveBizSettings() async {
     _synced!.saveBizSettings();
     await _bizChanged();
+  }
+
+  /// Vendor TDS for a month ("2026-10") deposited with the government.
+  Future<void> setTdsDeposited(String month, bool on) async {
+    final d = book!.business.tdsDeposited;
+    on ? d.add(month) : d.remove(month);
+    await saveBizSettings();
   }
 
   Future<void> setGstRegistered(String company, bool on) async {

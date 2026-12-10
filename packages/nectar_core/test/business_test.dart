@@ -317,6 +317,28 @@ void main() {
       expect(f.keepAfterTax(imp.companies), r(39000));
     });
 
+    test('at the end: profit, TDS still to come, deposited TDS', () {
+      for (final p in f.projects.values) {
+        expect(p.inBankAtEnd, p.netMargin - p.clientTdsAtEnd);
+        expect(p.clientTdsToCome, p.clientTdsAtEnd - p.tdsByClient);
+        expect(p.ownExpenses, p.expenses - p.billableExpenses);
+      }
+      expect(f.inBankAtEnd + f.clientTdsAtEnd, f.netMargin);
+      expect(f.vendorTdsOpen, hasLength(1));
+      expect(f.vendorTdsDue.single.payments, isNotEmpty);
+      final key = f.vendorTdsDue.single.key;
+      expect(key, '2026-10');
+      final j = businessToJson(b)!;
+      j['meta'] = {
+        ...bizMetaToJson(b),
+        'tdsDeposited': [key],
+      };
+      final copy = businessFromJson(j);
+      final g = BusinessFigures.of(copy);
+      expect(g.vendorTdsOpen, isEmpty);
+      expect(g.vendorTdsUndeposited, 0);
+    });
+
     test('checks saved sheet figures against its own', () {
       final checks = imp.check();
       expect(checks.where((c) => !c.matches), isEmpty);

@@ -162,14 +162,14 @@ class BizDashboard extends StatelessWidget {
               label: 'Cash from projects',
               value: money(f.cashProfit),
               footnote: const Text('In from clients, less paid out'),
-              onTap: () => s.goBiz(BizSection.money),
+              onTap: () => s.goBiz(BizSection.pnl),
             ),
             StatTile(
               key: const Key('keepAfterTax'),
               label: "What you'll keep after tax",
               value: money(keep),
               footnote: const Text('Once GST and TDS settle'),
-              onTap: () => s.goBiz(BizSection.tax),
+              onTap: () => s.goBiz(BizSection.pnl),
             ),
           ],
         ),
@@ -257,29 +257,30 @@ class NeedsYou extends StatelessWidget {
         () => s.goBiz(BizSection.toTag),
       ));
     }
-    // The next TDS deposit, or one that fell due in the last week.
-    final due = f.vendorTdsDue
-        .where(
-          (d) =>
-              d.amount > 0 &&
-              !d.dueBy.isBefore(today.subtract(const Duration(days: 7))),
-        )
-        .toList();
-    if (due.isNotEmpty) {
-      final d = due.first;
+    // Vendor TDS not deposited yet: every overdue month, else the next.
+    final open = f.vendorTdsOpen;
+    final late = [
+      for (final d in open)
+        if (d.isOverdue(today)) d,
+    ];
+    if (late.isNotEmpty) {
+      final amount = late.fold<Paise>(0, (a, d) => a + d.amount);
+      items.insert(0, (
+        Icons.account_balance_outlined,
+        NColors.danger,
+        'TDS ${moneyExact(amount)} was due by ${shortDate(late.last.dueBy)}',
+        'Deposit it, then mark it in Profit and loss',
+        () => s.goBiz(BizSection.pnl),
+      ));
+    } else if (open.isNotEmpty) {
+      final d = open.first;
       final days = d.dueBy.difference(today).inDays;
       items.add((
         Icons.account_balance_outlined,
         days <= 3 ? NColors.danger : NColors.warn,
-        days < 0
-            ? 'TDS ${moneyExact(d.amount)} was due by ${shortDate(d.dueBy)}'
-            : 'TDS ${moneyExact(d.amount)} to deposit by ${shortDate(d.dueBy)}',
-        days < 0
-            ? 'If you haven\'t deposited it yet, do it now'
-            : days == 0
-            ? 'Due today'
-            : 'In $days ${days == 1 ? 'day' : 'days'}',
-        () => s.goBiz(BizSection.tax),
+        'TDS ${moneyExact(d.amount)} to deposit by ${shortDate(d.dueBy)}',
+        days == 0 ? 'Due today' : 'In $days ${days == 1 ? 'day' : 'days'}',
+        () => s.goBiz(BizSection.pnl),
       ));
     }
     final waiting = f.projects.values

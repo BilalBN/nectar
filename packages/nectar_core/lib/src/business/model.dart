@@ -555,7 +555,9 @@ class BusinessBook {
     Set<String>? gstRegistered,
     List<String>? expenseCategories,
     Set<String>? ignoredLinks,
+    Set<String>? tdsDeposited,
   }) : ignoredLinks = ignoredLinks ?? {},
+       tdsDeposited = tdsDeposited ?? {},
        projects = projects ?? [],
        vendors = vendors ?? [],
        lines = lines ?? [],
@@ -586,6 +588,10 @@ class BusinessBook {
   /// Ledger-link suggestions you dismissed (business keys or txn ids), so
   /// they don't keep coming back.
   final Set<String> ignoredLinks;
+
+  /// Months ("2026-10") whose vendor TDS you've deposited with the
+  /// government.
+  final Set<String> tdsDeposited;
 
   bool get isEmpty => projects.isEmpty && vendors.isEmpty && accounts.isEmpty;
 

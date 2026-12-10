@@ -269,6 +269,7 @@ Map<String, Object?> bizMetaToJson(BusinessBook b) => {
   'gstRegistered': [...b.gstRegistered],
   'expenseCategories': [...b.expenseCategories],
   if (b.ignoredLinks.isNotEmpty) 'ignoredLinks': [...b.ignoredLinks],
+  if (b.tdsDeposited.isNotEmpty) 'tdsDeposited': [...b.tdsDeposited],
 };
 
 void applyBizMeta(BusinessBook b, Map<String, Object?> j) {
@@ -278,6 +279,9 @@ void applyBizMeta(BusinessBook b, Map<String, Object?> j) {
   b.ignoredLinks
     ..clear()
     ..addAll(_ids(j['ignoredLinks']));
+  b.tdsDeposited
+    ..clear()
+    ..addAll(_ids(j['tdsDeposited']));
   final cats = _ids(j['expenseCategories']);
   if (cats.isNotEmpty) {
     b.expenseCategories

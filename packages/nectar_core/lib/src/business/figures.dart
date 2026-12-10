@@ -99,6 +99,27 @@ class ProjectFigures {
 
   Paise get cashProfit => received - vendorNet - expenses; // AG
 
+  /// Your own expenses on the project (not billed to the client).
+  Paise get ownExpenses => expenses - billableExpenses;
+
+  /// The part of the price, with billable expenses, the client is taxed on.
+  Paise get _taxBase => selling + billableExpenses;
+
+  /// TDS the client will have cut once they've paid in full. It sits with
+  /// the government under the PAN of whoever received the money.
+  Paise get clientTdsAtEnd => (_taxBase * project.tdsPct).round();
+
+  /// TDS the client is still to cut on what they haven't paid yet.
+  Paise get clientTdsToCome =>
+      (clientTdsAtEnd - tdsByClient).clamp(0, clientTdsAtEnd);
+
+  /// GST you'll have charged the client once they've paid in full.
+  Paise get clientGstAtEnd => (_taxBase * project.clientGstPct).round();
+
+  /// What reaches your accounts when the project is done: the profit less
+  /// the client's TDS (which comes back later as a tax credit).
+  Paise get inBankAtEnd => netMargin - clientTdsAtEnd;
+
   ClientPayStatus get payStatus {
     // U
     if (expected == 0) return ClientPayStatus.noPrice;
@@ -127,9 +148,16 @@ enum ProjectStage {
 /// TDS you cut from vendors in a month, due to the government by the 7th of
 /// the next month (30 April for March).
 class TdsDue {
-  TdsDue(this.month, this.amount);
+  TdsDue(this.month, this.amount, {this.payments = const []});
   final DateTime month;
   final Paise amount;
+
+  /// The vendor payments it was cut from.
+  final List<VendorPayment> payments;
+
+  /// "2026-10": how a deposited month is remembered.
+  String get key => '${month.year}-${month.month.toString().padLeft(2, '0')}';
+  bool isOverdue(DateTime today) => today.isAfter(dueBy);
   DateTime get dueBy => month.month == 3
       ? DateTime.utc(month.year, 4, 30)
       : DateTime.utc(month.year, month.month + 1, 7);
@@ -382,15 +410,35 @@ class BusinessFigures {
 
   /// Vendor TDS by the month you paid, oldest first.
   List<TdsDue> get vendorTdsDue {
-    final by = <DateTime, Paise>{};
+    final by = <DateTime, List<VendorPayment>>{};
     for (final v in book.payments) {
       if (v.tds == 0) continue;
-      final m = DateTime.utc(v.date.year, v.date.month);
-      by[m] = (by[m] ?? 0) + v.tds;
+      (by[DateTime.utc(v.date.year, v.date.month)] ??= []).add(v);
     }
     final months = by.keys.toList()..sort();
-    return [for (final m in months) TdsDue(m, by[m]!)];
+    return [
+      for (final m in months)
+        TdsDue(
+          m,
+          by[m]!.fold(0, (a, p) => a + p.tds),
+          payments: by[m]!..sort((a, b) => a.date.compareTo(b.date)),
+        ),
+    ];
   }
+
+  /// Months of vendor TDS not deposited yet.
+  List<TdsDue> get vendorTdsOpen => [
+    for (final d in vendorTdsDue)
+      if (!book.tdsDeposited.contains(d.key)) d,
+  ];
+
+  /// Vendor TDS cut and not deposited yet.
+  Paise get vendorTdsUndeposited =>
+      vendorTdsOpen.fold(0, (a, d) => a + d.amount);
+
+  Paise get clientTdsAtEnd => _sum((p) => p.clientTdsAtEnd);
+  Paise get clientTdsToCome => _sum((p) => p.clientTdsToCome);
+  Paise get inBankAtEnd => _sum((p) => p.inBankAtEnd);
 
   /// What you'd keep once tax settles: cash from projects, less the TDS
   /// you owe for vendors and the GST you owe, plus the TDS clients cut that

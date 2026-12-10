@@ -203,5 +203,6 @@ BusinessBook effectiveBusiness(NectarBook book) {
     gstRegistered: b.gstRegistered,
     expenseCategories: b.expenseCategories,
     ignoredLinks: b.ignoredLinks,
+    tdsDeposited: b.tdsDeposited,
   );
 }
