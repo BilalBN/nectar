@@ -4,8 +4,10 @@ import 'package:nectar_core/nectar_core.dart';
 
 import '../../state/app_state.dart';
 import '../companies_panel.dart';
+import '../backup_dialogs.dart';
 import '../files.dart';
 import '../format.dart';
+import '../sheets_panel.dart';
 import '../sync_panel.dart';
 import '../../platform/voice.dart';
 import '../theme.dart';
@@ -57,6 +59,8 @@ class SettingsPage extends StatelessWidget {
       children: [
         const PageHeader('Settings'),
         SyncPanel(state: state),
+        const SizedBox(height: 16),
+        SheetsPanel(state: state),
         const SizedBox(height: 16),
         Panel(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -183,23 +187,25 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
               row(
-                'Back up now',
-                'Saves everything to one file you choose, e.g. in Google Drive.',
-                OutlinedButton(
-                  onPressed: () async {
-                    final path = await exportBackup(b, state.today);
-                    if (path != null && context.mounted) {
-                      showMessage(context, 'Saved to $path');
-                    }
-                  },
-                  child: const Text('Export backup'),
+                'Back up everything',
+                lastBackup(state) == null
+                    ? 'One password-locked file with all your data. Keep it in '
+                          'Google Drive; it works even if your server is gone.'
+                    : 'Last backup: ${fullDate(lastBackup(state)!.toLocal())}. '
+                          'One password-locked file with all your data.',
+                FilledButton.tonal(
+                  key: const Key('backupNow'),
+                  onPressed: () => showBackupSave(context, state),
+                  child: const Text('Back up'),
                 ),
               ),
               row(
                 'Restore a backup',
-                'Replaces what’s here with a backup file.',
+                'Shows what\'s in the file first; nothing changes until you '
+                    'confirm.',
                 OutlinedButton(
-                  onPressed: () => _restore(context),
+                  key: const Key('restoreBackup'),
+                  onPressed: () => showRestore(context, state),
                   child: const Text('Restore…'),
                 ),
               ),
@@ -289,22 +295,6 @@ class SettingsPage extends StatelessWidget {
       if (context.mounted) {
         showMessage(context, n == 0 ? 'Imported' : 'Imported · $n to review');
       }
-    } on FormatException catch (e) {
-      if (context.mounted) showMessage(context, e.message);
-    }
-  }
-
-  Future<void> _restore(BuildContext context) async {
-    if (!await _confirm(
-      context,
-      'Restore a backup?',
-      'Everything here is replaced by the backup.',
-    )) {
-      return;
-    }
-    try {
-      final book = await pickBackup();
-      if (book != null) await state.replaceBook(book);
     } on FormatException catch (e) {
       if (context.mounted) showMessage(context, e.message);
     }

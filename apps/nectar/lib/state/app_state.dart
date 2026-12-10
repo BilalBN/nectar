@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import 'sheets_sync.dart';
+
 import 'store.dart';
 import 'sync_api.dart';
 
@@ -117,6 +119,7 @@ class AppState extends ChangeNotifier {
     _bizTodo = null;
     notifyListeners();
     _startTimers();
+    sheets.start();
     if (isSyncSetUp) unawaited(syncNow());
   }
 
@@ -255,6 +258,15 @@ class AppState extends ChangeNotifier {
   /// shown as an expense keeps its tag; one changed to a transfer loses it.
   BizTag? _keepTag(BizTag tag, Txn t) =>
       t.type == TxnType.transfer ? null : tag;
+
+  /// A ledger entry from your Personal Finance sheet, as it is there.
+  Future<void> putSheetTxn(Txn t) async {
+    _synced!.putTxn(t);
+    await _changed();
+  }
+
+  /// Google Sheets sync (runs on the Mac).
+  late SheetsSync sheets = SheetsSync(this);
 
   Future<void> deleteTxn(String id) async {
     _synced!.deleteTxn(id);
@@ -999,6 +1011,8 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Object? pref(String key) => _prefs[key];
 
   Future<void> setPref(String key, Object? value) async {
     _prefs[key] = value;
