@@ -175,16 +175,15 @@ void main() {
         accountId: 'bacc-hdfc',
       ),
     );
-    Txn t(String id, int day, num amount, String what, [TxnType? type]) =>
-        Txn(
-          id: id,
-          date: d(day),
-          type: type ?? TxnType.expense,
-          amount: r(amount),
-          accountId: 'acc-hdfc-bank',
-          description: what,
-          partyId: type == TxnType.lent ? 'party-studio' : null,
-        );
+    Txn t(String id, int day, num amount, String what, [TxnType? type]) => Txn(
+      id: id,
+      date: d(day),
+      type: type ?? TxnType.expense,
+      amount: r(amount),
+      accountId: 'acc-hdfc-bank',
+      description: what,
+      partyId: type == TxnType.lent ? 'party-studio' : null,
+    );
     book.txns.addAll([
       t('m1', 5, 8000, 'Studio wall'),
       t('m2', 12, 12000, 'Paid Studio'),
@@ -232,8 +231,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Profit and loss: projects, what you keep, TDS and where',
-      (tester) async {
+  testWidgets('Profit and loss: projects, what you keep, TDS and where', (
+    tester,
+  ) async {
     final book = bookWithBusiness();
     book.business.payments.add(
       VendorPayment(
