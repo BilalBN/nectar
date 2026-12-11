@@ -7,8 +7,32 @@ import '../../state/app_state.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../info.dart';
 import 'common.dart';
 import 'pages.dart';
+
+enum PnlView {
+  beforeTax('Before tax'),
+  withGst('With GST'),
+  cash('Cash to you');
+
+  const PnlView(this.label);
+  final String label;
+}
+
+/// Colours for the parts of the profit.
+const _inHand = Color(0xFF2E8C74);
+const _held = Color(0xFFD99A3B);
+const _govt = Color(0xFF6F86C4);
+const _fee = Color(0xFFB8C2D9);
+
+/// Only approved work counts here: estimates are on the Pipeline page.
+List<ProjectFigures> activeWork(BusinessFigures f) => [
+  for (final p in f.projects.values)
+    if (f.stageOf(p.project.id) case final st
+        when st != ProjectStage.cancelled && st != ProjectStage.estimate)
+      p,
+];
 
 class PnlPage extends StatefulWidget {
   const PnlPage({super.key, required this.state});
@@ -20,23 +44,32 @@ class PnlPage extends StatefulWidget {
 class _PnlPageState extends State<PnlPage> {
   /// Only projects done by this company (null: all).
   String? company;
+  PnlView view = PnlView.beforeTax;
 
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
     final f = s.biz;
+    final b = s.bizBook;
     final narrow = isNarrow(context);
-    final all = f.projects.values
-        .where((p) => f.stageOf(p.project.id) != ProjectStage.cancelled)
-        .toList();
+    final all = activeWork(f);
     final list = [
       for (final p in all)
         if (company == null ||
             normalizeName(p.project.company ?? '') == normalizeName(company!))
           p,
     ];
+    final estimates = f.projects.values
+        .where((p) => f.stageOf(p.project.id) == ProjectStage.estimate)
+        .length;
     Paise sum(Paise Function(ProjectFigures) g) =>
         list.fold(0, (a, p) => a + g(p));
+    final splits = {for (final p in list) p.project.id: cashSplit(b, p)};
+    final gsts = {for (final p in list) p.project.id: gstSplit(p)};
+    Paise sumCash(Paise Function(CashSplit) g) =>
+        splits.values.fold(0, (a, x) => a + g(x));
+    Paise sumGst(Paise Function(GstSplit) g) =>
+        gsts.values.fold(0, (a, x) => a + g(x));
     final expected = sum((p) => p.expected);
     final received = sum((p) => p.received);
     final profit = sum((p) => p.netMargin);
@@ -44,152 +77,402 @@ class _PnlPageState extends State<PnlPage> {
       for (final p in all)
         if (p.project.company != null) p.project.company!,
     }.toList();
+    final partners = b.partners.values.map((t) => t.company).join(' / ');
+    final heldBy = partners.isEmpty ? 'billing partner' : partners;
+
+    final tiles = switch (view) {
+      PnlView.beforeTax => [
+        StatTile(
+          key: const Key('pnlExpected'),
+          label: 'Clients pay in total',
+          value: money(expected),
+          amount: expected,
+          info: 'For approved work, after the TDS clients cut.',
+        ),
+        StatTile(
+          key: const Key('pnlReceived'),
+          label: 'Collected',
+          value: money(received),
+          amount: received,
+          footnote: Text(
+            expected == 0
+                ? 'Nothing billed yet'
+                : '${(received * 100 / expected).round()}% of it',
+          ),
+        ),
+        StatTile(
+          key: const Key('pnlToCollect'),
+          label: 'Still to collect',
+          value: money(expected - received),
+          amount: expected - received,
+          warn: expected - received > 100,
+          footnote: Text(
+            '${list.where((p) => p.clientBalance > 100).length} projects',
+          ),
+        ),
+        StatTile(
+          key: const Key('pnlProfit'),
+          label: 'Profit when done',
+          value: money(profit),
+          amount: profit,
+          info:
+              'Price less vendor cost and your own expenses. GST and TDS '
+              'pass through, so they aren\'t in it. Before income tax.',
+        ),
+      ],
+      PnlView.withGst => [
+        StatTile(
+          key: const Key('gstCharged'),
+          label: 'GST you charge',
+          value: money(sumGst((g) => g.charged)),
+          amount: sumGst((g) => g.charged),
+          info: 'Added to the client\'s bills. It goes on to the government.',
+        ),
+        StatTile(
+          key: const Key('gstCredit'),
+          label: 'GST credit on vendor bills',
+          value: money(sumGst((g) => g.credit)),
+          amount: sumGst((g) => g.credit),
+          info:
+              'GST on vendor bills you can set off. For a company not '
+              'registered for GST it\'s a cost instead.',
+        ),
+        StatTile(
+          key: const Key('gstNet'),
+          label: 'GST to pay',
+          value: money(sumGst((g) => g.net)),
+          amount: sumGst((g) => g.net),
+        ),
+        StatTile(
+          key: const Key('clientTds'),
+          label: 'TDS clients cut',
+          value: money(sum((p) => p.clientTdsAtEnd)),
+          amount: sum((p) => p.clientTdsAtEnd),
+          info: 'With the government. Comes back when that PAN files.',
+        ),
+      ],
+      PnlView.cash => [
+        StatTile(
+          key: const Key('cashInHand'),
+          label: 'Reaches you',
+          value: money(sumCash((c) => c.inHand)),
+          amount: sumCash((c) => c.inHand),
+          info: 'Profit less the fee, and less what comes back later.',
+        ),
+        StatTile(
+          key: const Key('cashHeld'),
+          label: 'Held by $heldBy',
+          value: money(sumCash((c) => c.gstHeld)),
+          amount: sumCash((c) => c.gstHeld),
+          info: 'GST credit they keep until their GST return settles.',
+        ),
+        StatTile(
+          key: const Key('cashGovt'),
+          label: 'With the government',
+          value: money(sumCash((c) => c.clientTds + c.payoutTds)),
+          amount: sumCash((c) => c.clientTds + c.payoutTds),
+          info:
+              'TDS the clients cut, and the TDS the billing partner cuts '
+              'paying you. Comes back when you file.',
+        ),
+        StatTile(
+          key: const Key('cashFee'),
+          label: 'Partner fee',
+          value: money(sumCash((c) => c.fee)),
+          amount: sumCash((c) => c.fee),
+          info: 'Set on each project: none, a fixed amount, or a %.',
+        ),
+      ],
+    };
 
     return ListView(
       padding: bizPad(context),
       children: [
-        const PageHeader(
-          'Profit and loss',
-          subtitle:
-              'Every project, what you\'ve collected, and what you keep '
-              'once GST and TDS settle.',
-        ),
-        if (companies.length > 1) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('All'),
-                selected: company == null,
-                onSelected: (_) => setState(() => company = null),
+        const PageHeader('Profit and loss'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SegmentedButton<PnlView>(
+              key: const Key('pnlView'),
+              showSelectedIcon: false,
+              segments: [
+                for (final v in PnlView.values)
+                  ButtonSegment(value: v, label: Text(v.label)),
+              ],
+              selected: {view},
+              onSelectionChanged: (v) => setState(() => view = v.first),
+            ),
+            if (companies.length > 1)
+              DropdownButton<String?>(
+                key: const Key('pnlCompany'),
+                value: company,
+                underline: const SizedBox.shrink(),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('All')),
+                  for (final c in companies)
+                    DropdownMenuItem(value: c, child: Text('Done by $c')),
+                ],
+                onChanged: (v) => setState(() => company = v),
               ),
-              for (final c in companies)
-                ChoiceChip(
-                  label: Text('Done by $c'),
-                  selected: company == c,
-                  onSelected: (_) => setState(() => company = c),
+            if (estimates > 0)
+              ActionChip(
+                key: const Key('toPipeline'),
+                avatar: const Icon(Icons.hourglass_empty, size: 16),
+                label: Text(
+                  '$estimates ${estimates == 1 ? 'estimate' : 'estimates'} in Pipeline',
                 ),
-            ],
-          ),
-          const SizedBox(height: 14),
-        ],
-        TileGrid(
-          tiles: [
-            StatTile(
-              key: const Key('pnlExpected'),
-              label: 'Clients pay in total',
-              value: money(expected),
-              footnote: const Text('After the TDS they cut'),
-            ),
-            StatTile(
-              key: const Key('pnlReceived'),
-              label: 'Collected',
-              value: money(received),
-              footnote: Text(
-                expected == 0
-                    ? 'Nothing billed yet'
-                    : '${(received * 100 / expected).round()}% of it',
+                onPressed: () => s.goBiz(BizSection.pipeline),
               ),
-            ),
-            StatTile(
-              key: const Key('pnlToCollect'),
-              label: 'Still to collect',
-              value: money(expected - received),
-              warn: expected - received > 100,
-              footnote: Text(
-                '${list.where((p) => p.clientBalance > 100).length} projects',
-              ),
-            ),
-            StatTile(
-              key: const Key('pnlProfit'),
-              label: 'Profit when done',
-              value: money(profit),
-              footnote: const Text('Before income tax'),
-            ),
           ],
         ),
+        const SizedBox(height: 14),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          child: TileGrid(key: ValueKey(view), tiles: tiles),
+        ),
         const SizedBox(height: 16),
-        if (company == null) ...[
+        if (view == PnlView.cash) ...[
+          Panel(
+            key: const Key('cashSplitBar'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SectionTitle(
+                  'Where the profit of ${money(profit)} goes',
+                  info:
+                      'When every approved project is done and paid both '
+                      'ways.',
+                ),
+                SplitBar(
+                  parts: [
+                    (
+                      label: 'Reaches you',
+                      value: sumCash((c) => c.inHand),
+                      color: _inHand,
+                      info: null,
+                    ),
+                    (
+                      label: 'Held by $heldBy',
+                      value: sumCash((c) => c.gstHeld),
+                      color: _held,
+                      info: 'GST credit, released after their return.',
+                    ),
+                    (
+                      label: 'TDS with government',
+                      value: sumCash((c) => c.clientTds + c.payoutTds),
+                      color: _govt,
+                      info: 'Comes back when you file.',
+                    ),
+                    (
+                      label: 'Fee',
+                      value: sumCash((c) => c.fee),
+                      color: _fee,
+                      info: null,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+        ] else if (view == PnlView.beforeTax && company == null) ...[
           TwoUp(sameHeight: true, _Today(state: s), _AtEnd(state: s)),
           const SizedBox(height: 20),
         ],
-        const SectionTitle('By project'),
-        muted(
-          'Profit when done = price less vendor cost and your own expenses. '
-          'GST and TDS pass through, so they aren\'t in it. Cash so far = '
-          'money in less money out.',
-          size: 13,
+        SectionTitle(
+          'By project',
+          info: switch (view) {
+            PnlView.beforeTax =>
+              'Profit when done = price less vendor cost and your own '
+                  'expenses. Cash so far = money in less money out.',
+            PnlView.withGst =>
+              'GST to pay = GST on the client\'s bills less the credit on '
+                  'vendor bills.',
+            PnlView.cash =>
+              'How each project\'s profit splits when it\'s done.',
+          },
         ),
-        const SizedBox(height: 8),
         if (narrow)
-          for (final p in list) _ProjectCard(state: s, p: p)
+          for (final p in list)
+            _ProjectCard(
+              state: s,
+              p: p,
+              headline: switch (view) {
+                PnlView.beforeTax => ('Profit when done', p.netMargin),
+                PnlView.withGst => ('GST to pay', gsts[p.project.id]!.net),
+                PnlView.cash => ('Reaches you', splits[p.project.id]!.inHand),
+              },
+              cells: switch (view) {
+                PnlView.beforeTax => [
+                  ('Price', p.selling),
+                  ('Vendor cost', p.cost),
+                  ('Own expenses', p.ownExpenses),
+                  ('Collected', p.received),
+                  ('To collect', p.clientBalance),
+                  ('Cash so far', p.cashProfit),
+                ],
+                PnlView.withGst => [
+                  ('Price', p.selling),
+                  ('GST charged', gsts[p.project.id]!.charged),
+                  ('Client pays', p.selling + gsts[p.project.id]!.charged),
+                  ('Vendor GST credit', gsts[p.project.id]!.credit),
+                  ('TDS clients cut', p.clientTdsAtEnd),
+                  ('Profit', p.netMargin),
+                ],
+                PnlView.cash => [
+                  ('Profit', p.netMargin),
+                  ('Fee', splits[p.project.id]!.fee),
+                  ('Client TDS', splits[p.project.id]!.clientTds),
+                  ('GST held', splits[p.project.id]!.gstHeld),
+                  ('TDS paying you', splits[p.project.id]!.payoutTds),
+                ],
+              },
+            )
         else
           Panel(
             key: const Key('pnlTable'),
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: BizTable(
-              columns: const [
-                'Project',
-                'Done by',
-                'Price',
-                'Vendor cost',
-                'Own expenses',
-                'Profit when done',
-                'Collected',
-                'Still to collect',
-                'Cash so far',
-              ],
-              numeric: const {2, 3, 4, 5, 6, 7, 8},
-              flex: const [5, 2, 3, 3, 3, 3, 3, 3, 3],
-              onTap: (i) =>
-                  s.goBiz(BizSection.projects, project: list[i].project.id),
-              rows: [
-                for (final p in list)
-                  [
-                    Text(
-                      '${p.project.code} · ${p.project.name}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Chip2.entity(p.project.company ?? '-'),
-                    p.selling == 0 && p.pendingScope > 0
-                        ? Text(
-                            '${money(p.pendingScope)} est.',
-                            style: const TextStyle(color: NColors.muted),
-                          )
-                        : MoneyText(p.selling),
-                    MoneyText(p.cost),
-                    MoneyText(p.ownExpenses),
-                    p.selling == 0 && p.netMargin == 0
-                        ? const Text(
-                            '-',
-                            style: TextStyle(color: NColors.muted),
-                          )
-                        : _Profit(p.netMargin, p.netMarginPct),
-                    MoneyText(p.received),
-                    MoneyText(p.clientBalance),
-                    MoneyText(p.cashProfit),
-                  ],
-              ],
-              total: [
-                const Text('Total'),
-                const SizedBox.shrink(),
-                MoneyText(sum((p) => p.selling), bold: true),
-                MoneyText(sum((p) => p.cost), bold: true),
-                MoneyText(sum((p) => p.ownExpenses), bold: true),
-                MoneyText(profit, bold: true),
-                MoneyText(received, bold: true),
-                MoneyText(expected - received, bold: true),
-                MoneyText(sum((p) => p.cashProfit), bold: true),
-              ],
-            ),
+            child: switch (view) {
+              PnlView.beforeTax => BizTable(
+                columns: const [
+                  'Project',
+                  'Done by',
+                  'Price',
+                  'Vendor cost',
+                  'Own expenses',
+                  'Profit when done',
+                  'Collected',
+                  'Still to collect',
+                  'Cash so far',
+                ],
+                numeric: const {2, 3, 4, 5, 6, 7, 8},
+                flex: const [5, 2, 3, 3, 3, 3, 3, 3, 3],
+                onTap: (i) =>
+                    s.goBiz(BizSection.projects, project: list[i].project.id),
+                rows: [
+                  for (final p in list)
+                    [
+                      _name(p),
+                      Chip2.entity(p.project.company ?? '-'),
+                      MoneyText(p.selling),
+                      MoneyText(p.cost),
+                      MoneyText(p.ownExpenses),
+                      _Profit(p.netMargin, p.netMarginPct),
+                      MoneyText(p.received),
+                      MoneyText(p.clientBalance),
+                      MoneyText(p.cashProfit),
+                    ],
+                ],
+                total: [
+                  const Text('Total'),
+                  const SizedBox.shrink(),
+                  MoneyText(sum((p) => p.selling), bold: true),
+                  MoneyText(sum((p) => p.cost), bold: true),
+                  MoneyText(sum((p) => p.ownExpenses), bold: true),
+                  MoneyText(profit, bold: true),
+                  MoneyText(received, bold: true),
+                  MoneyText(expected - received, bold: true),
+                  MoneyText(sum((p) => p.cashProfit), bold: true),
+                ],
+              ),
+              PnlView.withGst => BizTable(
+                columns: const [
+                  'Project',
+                  'Done by',
+                  'Price',
+                  'GST charged',
+                  'Client pays',
+                  'Vendor GST credit',
+                  'GST to pay',
+                  'TDS clients cut',
+                ],
+                numeric: const {2, 3, 4, 5, 6, 7},
+                flex: const [5, 2, 3, 3, 3, 3, 3, 3],
+                onTap: (i) =>
+                    s.goBiz(BizSection.projects, project: list[i].project.id),
+                rows: [
+                  for (final p in list)
+                    [
+                      _name(p),
+                      Chip2.entity(p.project.company ?? '-'),
+                      MoneyText(p.selling),
+                      MoneyText(gsts[p.project.id]!.charged),
+                      MoneyText(p.selling + gsts[p.project.id]!.charged),
+                      MoneyText(gsts[p.project.id]!.credit),
+                      MoneyText(gsts[p.project.id]!.net, bold: true),
+                      MoneyText(p.clientTdsAtEnd),
+                    ],
+                ],
+                total: [
+                  const Text('Total'),
+                  const SizedBox.shrink(),
+                  MoneyText(sum((p) => p.selling), bold: true),
+                  MoneyText(sumGst((g) => g.charged), bold: true),
+                  MoneyText(
+                    sum((p) => p.selling) + sumGst((g) => g.charged),
+                    bold: true,
+                  ),
+                  MoneyText(sumGst((g) => g.credit), bold: true),
+                  MoneyText(sumGst((g) => g.net), bold: true),
+                  MoneyText(sum((p) => p.clientTdsAtEnd), bold: true),
+                ],
+              ),
+              PnlView.cash => BizTable(
+                columns: const [
+                  'Project',
+                  'Done by',
+                  'Profit',
+                  'Fee',
+                  'Client TDS',
+                  'GST held',
+                  'TDS paying you',
+                  'Reaches you',
+                ],
+                numeric: const {2, 3, 4, 5, 6, 7},
+                flex: const [5, 2, 3, 3, 3, 3, 3, 3],
+                onTap: (i) =>
+                    s.goBiz(BizSection.projects, project: list[i].project.id),
+                rows: [
+                  for (final p in list)
+                    [
+                      _name(p),
+                      Chip2.entity(p.project.company ?? '-'),
+                      MoneyText(p.netMargin),
+                      MoneyText(splits[p.project.id]!.fee),
+                      MoneyText(splits[p.project.id]!.clientTds),
+                      MoneyText(splits[p.project.id]!.gstHeld),
+                      MoneyText(splits[p.project.id]!.payoutTds),
+                      MoneyText(splits[p.project.id]!.inHand, bold: true),
+                    ],
+                ],
+                total: [
+                  const Text('Total'),
+                  const SizedBox.shrink(),
+                  MoneyText(profit, bold: true),
+                  MoneyText(sumCash((c) => c.fee), bold: true),
+                  MoneyText(sumCash((c) => c.clientTds), bold: true),
+                  MoneyText(sumCash((c) => c.gstHeld), bold: true),
+                  MoneyText(sumCash((c) => c.payoutTds), bold: true),
+                  MoneyText(sumCash((c) => c.inHand), bold: true),
+                ],
+              ),
+            },
           ),
-        const SizedBox(height: 20),
-        _TdsWhere(state: s),
+        if (view == PnlView.beforeTax) ...[
+          const SizedBox(height: 20),
+          _TdsWhere(state: s),
+        ],
       ],
     );
   }
 }
+
+Widget _name(ProjectFigures p) => Text(
+  '${p.project.code} · ${p.project.name}',
+  overflow: TextOverflow.ellipsis,
+);
 
 class _Profit extends StatelessWidget {
   const _Profit(this.value, this.pctOf);
@@ -329,19 +612,29 @@ class _AtEnd extends StatelessWidget {
 }
 
 class _ProjectCard extends StatelessWidget {
-  const _ProjectCard({required this.state, required this.p});
+  const _ProjectCard({
+    required this.state,
+    required this.p,
+    required this.headline,
+    required this.cells,
+  });
   final AppState state;
   final ProjectFigures p;
+  final (String, Paise) headline;
+  final List<(String, Paise)> cells;
 
   @override
   Widget build(BuildContext context) {
-    final estimate = p.selling == 0 && p.pendingScope > 0;
-    Widget cell(String label, Paise v) => Expanded(
+    Widget cell((String, Paise) c) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [muted(label, size: 11), MoneyText(v)],
+        children: [muted(c.$1, size: 11), MoneyText(c.$2)],
       ),
     );
+    final rows = <List<(String, Paise)>>[
+      for (var i = 0; i < cells.length; i += 3)
+        cells.sublist(i, (i + 3).clamp(0, cells.length)),
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Panel(
@@ -369,48 +662,24 @@ class _ProjectCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          muted('Profit when done', size: 11),
-                          Text(
-                            estimate && p.netMargin == 0
-                                ? '-'
-                                : money(p.netMargin),
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: p.netMargin < 0 ? NColors.danger : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (estimate)
-                      muted('${money(p.pendingScope)} quoted, not approved')
-                    else if (p.netMargin != 0)
-                      muted('${pct(p.netMarginPct)} of price'),
-                  ],
+                muted(headline.$1, size: 11),
+                CountUp(
+                  headline.$2,
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: headline.$2 < 0 ? NColors.danger : null,
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    cell('Price', p.selling),
-                    cell('Vendor cost', p.cost),
-                    cell('Own expenses', p.ownExpenses),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    cell('Collected', p.received),
-                    cell('To collect', p.clientBalance),
-                    cell('Cash so far', p.cashProfit),
-                  ],
-                ),
+                for (final r in rows) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (final c in r) cell(c),
+                      for (var i = r.length; i < 3; i++) const Spacer(),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

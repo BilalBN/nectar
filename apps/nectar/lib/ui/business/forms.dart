@@ -245,6 +245,14 @@ class _ProjectEditorState extends State<_ProjectEditor> {
   );
   late final tds = TextEditingController(text: pctInput(p?.tdsPct ?? 0.1));
   late final flow = TextEditingController(text: p?.paymentFlow ?? '');
+  late FeeKind feeKind = p?.fee.kind ?? FeeKind.none;
+  late final feeValue = TextEditingController(
+    text: switch (p?.fee.kind) {
+      FeeKind.fixed => _r(p!.fee.amount),
+      FeeKind.percent => pctInput(p!.fee.pct),
+      _ => '',
+    },
+  );
   late String? company = p?.company;
   late ProjectStatus status = p?.status ?? ProjectStatus.lead;
   late DateTime? start = p?.start ?? widget.state.today;
@@ -280,6 +288,15 @@ class _ProjectEditorState extends State<_ProjectEditor> {
       clientGstPct: g,
       tdsPct: t,
       paymentFlow: flow.text.trim().isEmpty ? null : flow.text.trim(),
+      fee: s.bizBook.partnerFor(company) == null
+          ? (p?.fee ?? const PartnerFee.none())
+          : switch (feeKind) {
+              FeeKind.none => const PartnerFee.none(),
+              FeeKind.fixed => PartnerFee.fixed(readMoney(feeValue.text) ?? 0),
+              FeeKind.percent => PartnerFee.percent(
+                readPct(feeValue.text) ?? 0,
+              ),
+            },
     );
     await s.saveBiz(next);
     if (mounted) Navigator.of(context).pop();
@@ -367,6 +384,36 @@ class _ProjectEditorState extends State<_ProjectEditor> {
             ),
           ],
         ),
+        if (widget.state.bizBook.partnerFor(company) != null)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: LabeledPicker<FeeKind>(
+                  key: const Key('feeKind'),
+                  label: '$company\'s fee',
+                  value: feeKind,
+                  items: const {
+                    FeeKind.none: 'No fee',
+                    FeeKind.fixed: 'Fixed amount',
+                    FeeKind.percent: '% of the price',
+                  },
+                  onChanged: (v) => setState(() => feeKind = v),
+                ),
+              ),
+              if (feeKind != FeeKind.none) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: LabeledField(
+                    fieldKey: const Key('feeValue'),
+                    label: feeKind == FeeKind.fixed ? 'Amount (Rs)' : 'Percent',
+                    controller: feeValue,
+                    number: true,
+                  ),
+                ),
+              ],
+            ],
+          ),
         LabeledField(
           label: 'How payment flows (notes)',
           controller: flow,

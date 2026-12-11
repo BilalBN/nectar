@@ -337,6 +337,8 @@ class ProjectsAdapter extends _TrackerTab {
         clientGstPct: _pct(c['Client GST %']),
         tdsPct: _pct(c['TDS %']),
         paymentFlow: cellText(c['How Payment Flows (notes)']),
+        // The tracker has no column for the partner's fee: keep Nectar's.
+        fee: x.eb.project(id)?.fee ?? const PartnerFee.none(),
       ),
     );
   }

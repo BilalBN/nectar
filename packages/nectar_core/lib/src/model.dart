@@ -226,7 +226,14 @@ class Party {
 }
 
 /// What a business-tagged ledger entry is.
-enum BizTagKind { vendorPayment, receipt, expense }
+enum BizTagKind {
+  vendorPayment,
+  receipt,
+  expense,
+
+  /// Money a billing partner (Antcep) passed on to you.
+  release,
+}
 
 /// Marks a ledger entry as business money: a vendor payment, a client's
 /// payment or a project expense. The business side reads these, so money
@@ -245,9 +252,13 @@ class BizTag {
     this.milestone,
     this.docNo,
     this.wasType,
+    this.company,
   });
 
   final BizTagKind kind;
+
+  /// Release only: the company that paid it out (Antcep).
+  final String? company;
 
   /// Null for a vendor advance not yet tied to a project.
   final String? projectId;
@@ -287,8 +298,10 @@ class BizTag {
     String? milestone,
     String? docNo,
     TxnType? wasType,
+    String? company,
   }) => BizTag(
     kind: kind ?? this.kind,
+    company: company ?? this.company,
     projectId: clearProject ? null : projectId ?? this.projectId,
     vendorId: vendorId ?? this.vendorId,
     lineId: clearLine ? null : lineId ?? this.lineId,

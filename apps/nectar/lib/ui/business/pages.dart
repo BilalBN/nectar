@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'common.dart';
 import 'forms.dart';
+import 'partner_ui.dart';
 
 EdgeInsets bizPad(BuildContext c) => EdgeInsets.all(isNarrow(c) ? 16 : 24);
 
@@ -219,6 +220,7 @@ class _VendorDetail extends StatelessWidget {
             StatTile(
               label: 'Paid',
               value: money(f.paid + f.advances),
+              amount: f.paid + f.advances,
               footnote: Text(
                 f.advances > 0
                     ? 'Includes ${money(f.advances)} advance, not set up yet'
@@ -228,11 +230,13 @@ class _VendorDetail extends StatelessWidget {
             StatTile(
               label: 'Still to pay',
               value: money(f.balance),
+              amount: f.balance,
               warn: f.balance > 0,
             ),
             StatTile(
               label: 'TDS you cut',
               value: money(pays.fold(0, (a, p) => a + p.tds)),
+              amount: pays.fold<Paise>(0, (a, p) => a + p.tds),
               footnote: Text(vendor.tdsSection ?? 'No TDS section set'),
             ),
           ],
@@ -487,11 +491,11 @@ class TaxPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        const SectionTitle('Registered for GST'),
-        muted(
-          'For these, GST on vendor bills comes back as input credit. For the '
-          'others it\'s a cost of the project.',
-          size: 13,
+        const SectionTitle(
+          'Registered for GST',
+          info:
+              'For these, GST on vendor bills comes back as input credit. For '
+              'the others it\'s a cost of the project.',
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -513,6 +517,8 @@ class TaxPage extends StatelessWidget {
             'than collected so far.',
           ),
         ],
+        const SizedBox(height: 20),
+        PartnerTermsPanel(state: s),
       ],
     );
   }
@@ -641,7 +647,7 @@ class BizAccountsPage extends StatelessWidget {
       children: [
         PageHeader(
           'Business accounts',
-          subtitle:
+          info:
               'Company accounts, and friends\' or family\'s accounts that '
               'clients paid into. Your own accounts are the ones in your '
               'ledger.',
@@ -673,11 +679,11 @@ class BizAccountsPage extends StatelessWidget {
         ], empty: 'None yet.'),
         if (mine.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const SectionTitle('Your accounts, used for business'),
-          muted(
-            'Business money through these is in your ledger, tagged. The '
-            'figure is the business part only.',
-            size: 13,
+          const SectionTitle(
+            'Your accounts, used for business',
+            info:
+                'Business money through these is in your ledger, tagged. The '
+                'figure is the business part only.',
           ),
           const SizedBox(height: 8),
           listPanel([

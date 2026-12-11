@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'common.dart';
 import 'forms.dart';
+import 'partner_ui.dart';
 import 'pages.dart';
 
 Future<void> _openTag(
@@ -36,6 +37,8 @@ Future<void> openTagEditor(
   final b = s.bizBook;
   final project = b.project(g.projectId);
   switch (kind) {
+    case BizTagKind.release:
+      return showReleaseEditor(context, s, t, company: g.company);
     case BizTagKind.vendorPayment:
       final line = b.line(g.lineId);
       final gst = g.gstPct != 0
@@ -109,6 +112,7 @@ String tagSummary(BusinessBook b, BizTag g) {
       BizTagKind.receipt =>
         'From ${b.project(g.projectId)?.client ?? 'client'}',
       BizTagKind.expense => 'Project expense',
+      BizTagKind.release => 'From ${g.company ?? 'partner'}',
     },
     ?b.project(g.projectId)?.code,
     ?b.line(g.lineId)?.item,
@@ -341,7 +345,7 @@ class ToTagPage extends StatelessWidget {
       children: [
         PageHeader(
           'To tag',
-          subtitle:
+          info:
               'Business money through your own accounts is kept once, in '
               'your ledger, with a business tag.',
         ),
@@ -431,7 +435,10 @@ class BusinessTagButton extends StatelessWidget {
 
     if (t.business == null) {
       final guess = s.bizTodo.inbox.where((x) => x.txn.id == t.id).firstOrNull;
-      return OutlinedButton.icon(
+      final partners = t.type == TxnType.income
+          ? s.bizBook.partners.values.toList()
+          : const <PartnerTerms>[];
+      final button = OutlinedButton.icon(
         key: const Key('forBusiness'),
         style: OutlinedButton.styleFrom(foregroundColor: NColors.biz),
         onPressed: () => openTagEditor(
@@ -453,6 +460,23 @@ class BusinessTagButton extends StatelessWidget {
               ? 'This was for business, not a loan'
               : 'This was for business',
         ),
+      );
+      if (partners.isEmpty) return button;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          button,
+          for (final p in partners)
+            OutlinedButton.icon(
+              key: Key('from-${p.company}'),
+              style: OutlinedButton.styleFrom(foregroundColor: NColors.biz),
+              onPressed: () =>
+                  showReleaseEditor(context, s, t, company: p.company),
+              icon: const Icon(Icons.call_received, size: 18),
+              label: Text('Money from ${p.company}'),
+            ),
+        ],
       );
     }
     return Wrap(

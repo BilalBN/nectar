@@ -21,6 +21,22 @@ String? txnIdOf(String recordId) => recordId.startsWith(txnPrefix)
     ? recordId.substring(txnPrefix.length)
     : null;
 
+const partnerPrefix = 'partner:';
+
+/// The account a billing partner pays you from: theirs in the tracker
+/// ("Antcep - Current"), or one standing for them.
+String partnerAccountId(BusinessBook b, String company) {
+  final n = normalizeName(company);
+  final theirs = b.accounts.where(
+    (a) =>
+        a.ledgerAccountId == null &&
+        a.ownership != Ownership.own &&
+        (normalizeName(a.name).contains(n) ||
+            normalizeName(a.holder ?? '').contains(n)),
+  );
+  return theirs.firstOrNull?.id ?? '$partnerPrefix$company';
+}
+
 BusinessBook effectiveBusiness(NectarBook book) {
   final b = book.business;
   // Business accounts that are really ledger accounts fold into them.
@@ -155,6 +171,22 @@ BusinessBook effectiveBusiness(NectarBook book) {
             tdsPct: tag.tdsPct,
           ),
         );
+      case BizTagKind.release:
+        final company = tag.company;
+        if (company == null) continue;
+        final from = partnerAccountId(b, company);
+        used.add(from);
+        transfers.add(
+          BizTransfer(
+            id: '$txnPrefix${t.id}',
+            date: t.date,
+            fromId: from,
+            toId: a,
+            amount: t.amount,
+            projectId: tag.projectId,
+            notes: tag.milestone ?? t.description,
+          ),
+        );
       case BizTagKind.expense:
         if (tag.projectId == null) continue;
         expenses.add(
@@ -178,6 +210,14 @@ BusinessBook effectiveBusiness(NectarBook book) {
   final accounts = <BizAccount>[
     for (final a in b.accounts)
       if (a.ledgerAccountId == null) a,
+    // A partner that paid you with no account of theirs in the tracker.
+    for (final id in used)
+      if (id.startsWith(partnerPrefix) && !b.accounts.any((a) => a.id == id))
+        BizAccount(
+          id: id,
+          name: id.substring(partnerPrefix.length),
+          ownership: Ownership.company,
+        ),
     for (final a in book.accounts)
       if (!a.archived || used.contains(ledgerBizId(a.id)))
         BizAccount(
@@ -204,5 +244,6 @@ BusinessBook effectiveBusiness(NectarBook book) {
     expenseCategories: b.expenseCategories,
     ignoredLinks: b.ignoredLinks,
     tdsDeposited: b.tdsDeposited,
+    partners: b.partners,
   );
 }

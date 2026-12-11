@@ -9,6 +9,7 @@ import 'dashboard.dart';
 import 'forms.dart';
 import 'pages.dart';
 import 'inbox.dart';
+import 'pipeline.dart';
 import 'pnl.dart';
 import 'projects.dart';
 
@@ -105,6 +106,7 @@ class ModeFade extends StatelessWidget {
 const bizNav = <(BizSection, String, IconData)>[
   (BizSection.dashboard, 'Dashboard', Icons.space_dashboard_outlined),
   (BizSection.projects, 'Projects', Icons.work_outline),
+  (BizSection.pipeline, 'Pipeline', Icons.hourglass_empty),
   (BizSection.vendors, 'Vendors', Icons.groups_outlined),
   (BizSection.money, 'Money in and out', Icons.swap_vert),
   (BizSection.pnl, 'Profit and loss', Icons.trending_up),
@@ -116,6 +118,7 @@ const bizNav = <(BizSection, String, IconData)>[
 Widget bizPage(AppState s) => switch (s.bizPage) {
   BizSection.dashboard => BizDashboard(state: s),
   BizSection.projects => ProjectsPage(state: s),
+  BizSection.pipeline => PipelinePage(state: s),
   BizSection.vendors => VendorsPage(state: s),
   BizSection.money => MoneyPage(state: s),
   BizSection.pnl => PnlPage(state: s),

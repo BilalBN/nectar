@@ -143,6 +143,7 @@ class BizDashboard extends StatelessWidget {
               key: const Key('clientsOwe'),
               label: 'To collect from clients',
               value: money(f.clientsOwe),
+              amount: f.clientsOwe,
               warn: f.clientsOwe > 0,
               footnote: Text(
                 '${owing.length} ${owing.length == 1 ? 'project' : 'projects'} waiting',
@@ -154,6 +155,7 @@ class BizDashboard extends StatelessWidget {
               key: const Key('vendorsOwed'),
               label: 'To pay vendors',
               value: money(f.vendorsOwed),
+              amount: f.vendorsOwed,
               footnote: Text('Paid so far ${money(f.paidVendorsGross)}'),
               onTap: () => s.goBiz(BizSection.vendors),
             ),
@@ -161,6 +163,7 @@ class BizDashboard extends StatelessWidget {
               key: const Key('cashProfit'),
               label: 'Cash from projects',
               value: money(f.cashProfit),
+              amount: f.cashProfit,
               footnote: const Text('In from clients, less paid out'),
               onTap: () => s.goBiz(BizSection.pnl),
             ),
@@ -168,6 +171,7 @@ class BizDashboard extends StatelessWidget {
               key: const Key('keepAfterTax'),
               label: "What you'll keep after tax",
               value: money(keep),
+              amount: keep,
               footnote: const Text('Once GST and TDS settle'),
               onTap: () => s.goBiz(BizSection.pnl),
             ),
@@ -391,31 +395,42 @@ class Pipeline extends StatelessWidget {
           SectionTitle(
             'Pipeline',
             trailing: TextButton(
-              onPressed: () => s.goBiz(BizSection.projects),
-              child: const Text('All projects'),
+              key: const Key('openPipeline'),
+              onPressed: () => s.goBiz(BizSection.pipeline),
+              child: const Text('Estimates'),
             ),
           ),
           if (stages.isEmpty)
             const EmptyNote('No projects yet.')
           else ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                height: 14,
-                child: Row(
-                  children: [
-                    for (final st in stages)
-                      Expanded(
-                        // At least a sliver for a stage with projects.
-                        flex: total == 0
-                            ? 1
-                            : (pipe[st]!.$2 * 1000 ~/ total).clamp(20, 1000),
-                        child: InkWell(
-                          onTap: () => s.goBiz(BizSection.projects, stage: st),
-                          child: Container(color: _colors[st]),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (_, t, child) => Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(widthFactor: t, child: child),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: SizedBox(
+                  height: 14,
+                  child: Row(
+                    children: [
+                      for (final st in stages)
+                        Expanded(
+                          // At least a sliver for a stage with projects.
+                          flex: total == 0
+                              ? 1
+                              : (pipe[st]!.$2 * 1000 ~/ total).clamp(20, 1000),
+                          child: InkWell(
+                            onTap: () =>
+                                s.goBiz(BizSection.projects, stage: st),
+                            child: Container(color: _colors[st]),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -59,6 +59,49 @@ enum DocType {
   final String label;
 }
 
+/// What a billing partner (Antcep) keeps from a project.
+enum FeeKind { none, fixed, percent }
+
+class PartnerFee {
+  const PartnerFee.none() : kind = FeeKind.none, amount = 0, pct = 0;
+  const PartnerFee.fixed(this.amount) : kind = FeeKind.fixed, pct = 0;
+  const PartnerFee.percent(this.pct) : kind = FeeKind.percent, amount = 0;
+  final FeeKind kind;
+  final Paise amount;
+
+  /// Of the project price (before GST), e.g. 0.05.
+  final double pct;
+
+  Paise of(Paise price) => switch (kind) {
+    FeeKind.none => 0,
+    FeeKind.fixed => amount,
+    FeeKind.percent => roundRupee(price * pct),
+  };
+
+  String get label => switch (kind) {
+    FeeKind.none => 'No fee',
+    FeeKind.fixed => 'Fixed',
+    FeeKind.percent =>
+      '${(pct * 100).toStringAsFixed(pct * 100 % 1 == 0 ? 0 : 1)}%',
+  };
+}
+
+/// A company that bills clients for you and passes the money on (Antcep).
+class PartnerTerms {
+  const PartnerTerms({
+    required this.company,
+    this.payoutTdsPct = 0.10,
+    this.holdsGst = true,
+  });
+  final String company;
+
+  /// TDS they cut when they pay you (it comes back when you file).
+  final double payoutTdsPct;
+
+  /// They keep the GST credit on vendor bills until their return settles.
+  final bool holdsGst;
+}
+
 class Project {
   Project({
     required this.id,
@@ -72,9 +115,14 @@ class Project {
     this.clientGstPct = 0,
     this.tdsPct = 0,
     this.paymentFlow,
+    this.fee = const PartnerFee.none(),
   });
 
   final String id;
+
+  /// What the billing partner keeps (only matters when "Done by" is a
+  /// company that bills for you).
+  final PartnerFee fee;
 
   /// Short code you use, e.g. "HCL-001".
   final String code;
@@ -104,8 +152,10 @@ class Project {
     double? clientGstPct,
     double? tdsPct,
     String? paymentFlow,
+    PartnerFee? fee,
   }) => Project(
     id: id,
+    fee: fee ?? this.fee,
     code: code ?? this.code,
     name: name ?? this.name,
     company: company ?? this.company,
@@ -556,7 +606,9 @@ class BusinessBook {
     List<String>? expenseCategories,
     Set<String>? ignoredLinks,
     Set<String>? tdsDeposited,
+    Map<String, PartnerTerms>? partners,
   }) : ignoredLinks = ignoredLinks ?? {},
+       partners = partners ?? {},
        tdsDeposited = tdsDeposited ?? {},
        projects = projects ?? [],
        vendors = vendors ?? [],
@@ -592,6 +644,12 @@ class BusinessBook {
   /// Months ("2026-10") whose vendor TDS you've deposited with the
   /// government.
   final Set<String> tdsDeposited;
+
+  /// Companies that bill clients for you, by name (normalised).
+  final Map<String, PartnerTerms> partners;
+
+  PartnerTerms? partnerFor(String? company) =>
+      company == null ? null : partners[normalizeName(company)];
 
   bool get isEmpty => projects.isEmpty && vendors.isEmpty && accounts.isEmpty;
 

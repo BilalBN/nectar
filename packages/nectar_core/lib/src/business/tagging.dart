@@ -494,6 +494,27 @@ List<TagSuggestion> untaggedBusiness(
       );
       continue;
     }
+    // Money in that names a company billing for you: they passed it on.
+    if (t.type == TxnType.income || t.type == TxnType.transfer) {
+      final partner = b.partners.values
+          .where((p) => words([p.company]).any(text.contains))
+          .firstOrNull;
+      if (partner != null && t.type == TxnType.income) {
+        out.add(
+          TagSuggestion(
+            t,
+            BizTag(
+              kind: BizTagKind.release,
+              company: partner.company,
+              projectId: project?.id,
+              tdsPct: partner.payoutTdsPct,
+            ),
+            'Money from ${partner.company}?',
+          ),
+        );
+        continue;
+      }
+    }
     if (vendor == null && !isBizCategory && lineProject == null) continue;
     final incoming = t.type.isInflow;
     final BizTag guess;
@@ -678,7 +699,7 @@ String recordIdOf(Txn t) => '$txnPrefix${t.id}';
 /// really a vendor becomes a business expense; untagging puts it back.
 Txn withBizTag(Txn t, BizTag tag) {
   final wasLent = t.type == TxnType.lent || t.type == TxnType.borrowed;
-  final out = tag.kind != BizTagKind.receipt;
+  final out = tag.kind != BizTagKind.receipt && tag.kind != BizTagKind.release;
   return t.copyWith(
     business: tag.copyWith(wasType: wasLent ? t.type : t.business?.wasType),
     type: wasLent ? (out ? TxnType.expense : TxnType.income) : t.type,

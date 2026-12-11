@@ -7,6 +7,7 @@ import '../business/area.dart';
 import '../entry_editor.dart';
 import '../form_sheet.dart';
 import '../format.dart';
+import '../info.dart';
 import '../spending.dart';
 import '../theme.dart';
 import '../txn_row.dart';
@@ -81,6 +82,7 @@ class HomePage extends StatelessWidget {
       'money' => _Num(
         label: 'Money held',
         value: money(l.moneyHeld),
+        amount: l.moneyHeld,
         footnote: Text(
           '${book.accounts.where((a) => !a.isCard && !a.archived).length} '
           'banks, wallets, cash',
@@ -90,6 +92,7 @@ class HomePage extends StatelessWidget {
       'cards' => _Num(
         label: 'Card outstanding',
         value: money(l.cardOutstanding),
+        amount: l.cardOutstanding,
         footnote: Text(
           '${book.accounts.where((a) => a.isCard && !a.archived).length} cards',
         ),
@@ -98,6 +101,7 @@ class HomePage extends StatelessWidget {
       'spend' => _Num(
         label: 'Personal spend',
         value: money(month.personalSpend),
+        amount: month.personalSpend,
         footnote: limit == null || limit == 0
             ? const Text('No monthly limit set')
             : SizedBox(
@@ -117,6 +121,7 @@ class HomePage extends StatelessWidget {
       'owed' => _Num(
         label: 'After settling dues',
         value: money((l.othersOweMe - l.iOweOthers).abs()),
+        amount: (l.othersOweMe - l.iOweOthers).abs(),
         warn: l.othersOweMe < l.iOweOthers,
         footnote: Text(
           '${l.othersOweMe >= l.iOweOthers ? 'In your favour' : 'You owe more'}'
@@ -127,12 +132,14 @@ class HomePage extends StatelessWidget {
       'spentAll' => _Num(
         label: 'Spent, everything',
         value: money(spentNow),
+        amount: spentNow,
         footnote: Text('Last month ${money(spentLast)}'),
         onTap: () => state.go(Section.categories),
       ),
       'income' => _Num(
         label: 'Came in',
         value: money(month.income),
+        amount: month.income,
         footnote: Text(
           month.invested > 0
               ? 'Invested ${money(month.invested)}'
@@ -144,6 +151,7 @@ class HomePage extends StatelessWidget {
         key: const Key('claimsTile'),
         label: 'Claims due back',
         value: money(toComeBack),
+        amount: toComeBack,
         footnote: Text(
           claims.isEmpty
               ? 'Nothing to claim'
@@ -177,6 +185,7 @@ class HomePage extends StatelessWidget {
         key: const Key('dueTile'),
         label: 'Due in 10 days',
         value: money(dueTotal),
+        amount: dueTotal,
         warn: due.any((d) => d.date.difference(today).inDays <= 4),
         footnote: Text(
           due.isEmpty
@@ -425,10 +434,12 @@ class _Num {
     this.warn = false,
     this.onTap,
     this.action,
+    this.amount,
   });
   final Key? key;
   final String label;
   final String value;
+  final Paise? amount;
   final Widget? footnote;
   final bool warn;
   final VoidCallback? onTap;
@@ -438,10 +449,18 @@ class _Num {
     key: key,
     label: label,
     value: value,
+    amount: amount,
     footnote: footnote,
     warn: warn,
     onTap: onTap,
     action: action,
+  );
+
+  TextStyle get _rowStyle => TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+    color: warn ? NColors.warn : NColors.ink,
+    fontFeatures: const [FontFeature.tabularFigures()],
   );
 
   Widget row() => InkWell(
@@ -476,15 +495,10 @@ class _Num {
             ),
           ),
           const SizedBox(width: 10),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: warn ? NColors.warn : NColors.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
+          if (amount == null)
+            Text(value, style: _rowStyle)
+          else
+            CountUp(amount!, style: _rowStyle),
           if (action != null) ...[const SizedBox(width: 4), action!],
           SizedBox(
             width: 22,

@@ -13,6 +13,7 @@ import 'sync_api.dart';
 enum BizSection {
   dashboard,
   projects,
+  pipeline,
   vendors,
   money,
   pnl,
@@ -894,6 +895,15 @@ class AppState extends ChangeNotifier {
   Future<void> saveBizSettings() async {
     _synced!.saveBizSettings();
     await _bizChanged();
+  }
+
+  /// A company that bills clients for you (null: it doesn't).
+  Future<void> setPartner(String company, PartnerTerms? terms) async {
+    final p = book!.business.partners;
+    terms == null
+        ? p.remove(normalizeName(company))
+        : p[normalizeName(company)] = terms;
+    await saveBizSettings();
   }
 
   /// Vendor TDS for a month ("2026-10") deposited with the government.

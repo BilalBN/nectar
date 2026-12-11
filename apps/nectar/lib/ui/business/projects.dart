@@ -301,6 +301,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
               key: const Key('projPrice'),
               label: f.selling == 0 ? 'Estimate (your price)' : 'Price',
               value: money(f.selling == 0 ? f.pendingScope : f.selling),
+              amount: f.selling == 0 ? f.pendingScope : f.selling,
               footnote: Text(
                 f.selling == 0
                     ? 'Not approved yet'
@@ -311,6 +312,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
               key: const Key('projCollected'),
               label: 'Collected',
               value: money(f.received),
+              amount: f.received,
               warn: f.clientBalance > 100,
               footnote: Text(
                 f.clientBalance > 100
@@ -322,6 +324,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
               key: const Key('projPaidOut'),
               label: 'Paid out',
               value: money(f.paidVendors + f.expenses),
+              amount: f.paidVendors + f.expenses,
               footnote: Text(
                 f.vendorBalance > 0
                     ? '${money(f.vendorBalance)} still to pay vendors'
@@ -332,6 +335,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
               key: const Key('projProfit'),
               label: 'Profit',
               value: money(f.netMargin),
+              amount: f.netMargin,
               footnote: Text('Cash so far ${money(f.cashProfit)}'),
             ),
           ],

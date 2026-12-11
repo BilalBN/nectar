@@ -33,7 +33,19 @@ Map<String, Object?> projectToJson(Project p) => _clean({
   'gst': p.clientGstPct == 0 ? null : p.clientGstPct,
   'tds': p.tdsPct == 0 ? null : p.tdsPct,
   'flow': p.paymentFlow,
+  'fee': switch (p.fee.kind) {
+    FeeKind.none => null,
+    FeeKind.fixed => {'fixed': p.fee.amount},
+    FeeKind.percent => {'pct': p.fee.pct},
+  },
 });
+
+PartnerFee _fee(Object? j) {
+  if (j is! Map) return const PartnerFee.none();
+  if (j['fixed'] is int) return PartnerFee.fixed(j['fixed'] as int);
+  if (j['pct'] is num) return PartnerFee.percent((j['pct'] as num).toDouble());
+  return const PartnerFee.none();
+}
 
 Project projectFromJson(Map<String, Object?> j) => Project(
   id: j['id'] as String,
@@ -47,6 +59,7 @@ Project projectFromJson(Map<String, Object?> j) => Project(
   clientGstPct: _pct(j['gst']),
   tdsPct: _pct(j['tds']),
   paymentFlow: j['flow'] as String?,
+  fee: _fee(j['fee']),
 );
 
 Map<String, Object?> vendorToJson(Vendor v) => _clean({
@@ -270,6 +283,15 @@ Map<String, Object?> bizMetaToJson(BusinessBook b) => {
   'expenseCategories': [...b.expenseCategories],
   if (b.ignoredLinks.isNotEmpty) 'ignoredLinks': [...b.ignoredLinks],
   if (b.tdsDeposited.isNotEmpty) 'tdsDeposited': [...b.tdsDeposited],
+  if (b.partners.isNotEmpty)
+    'partners': [
+      for (final t in b.partners.values)
+        {
+          'company': t.company,
+          'payoutTds': t.payoutTdsPct,
+          'holdsGst': t.holdsGst,
+        },
+    ],
 };
 
 void applyBizMeta(BusinessBook b, Map<String, Object?> j) {
@@ -282,6 +304,17 @@ void applyBizMeta(BusinessBook b, Map<String, Object?> j) {
   b.tdsDeposited
     ..clear()
     ..addAll(_ids(j['tdsDeposited']));
+  b.partners
+    ..clear()
+    ..addAll({
+      for (final t in (j['partners'] as List? ?? const []))
+        if (t is Map && t['company'] is String)
+          normalizeName(t['company'] as String): PartnerTerms(
+            company: t['company'] as String,
+            payoutTdsPct: (t['payoutTds'] as num? ?? 0.1).toDouble(),
+            holdsGst: t['holdsGst'] as bool? ?? true,
+          ),
+    });
   final cats = _ids(j['expenseCategories']);
   if (cats.isNotEmpty) {
     b.expenseCategories

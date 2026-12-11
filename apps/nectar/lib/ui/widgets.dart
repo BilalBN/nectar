@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nectar_core/nectar_core.dart';
 
+import 'info.dart';
 import 'theme.dart';
 
 /// Below this width the phone layout is used.
@@ -46,10 +48,18 @@ class StatTile extends StatelessWidget {
     this.warn = false,
     this.onTap,
     this.action,
+    this.amount,
+    this.info,
   });
 
   final String label;
   final String value;
+
+  /// When set, the value counts up to this amount.
+  final Paise? amount;
+
+  /// Tap the (i) next to the label for this.
+  final String? info;
   final Widget? footnote;
   final bool warn;
   final VoidCallback? onTap;
@@ -58,6 +68,12 @@ class StatTile extends StatelessWidget {
   final Widget? action;
 
   static const height = 98.0;
+
+  TextStyle get _valueStyle => TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.w700,
+    color: warn ? NColors.warn : NColors.ink,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +99,11 @@ class StatTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (info != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: InfoDot(info!, size: 14),
+                  ),
                 if (action != null)
                   SizedBox(height: 18, child: action)
                 else if (onTap != null)
@@ -97,15 +118,9 @@ class StatTile extends StatelessWidget {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: warn ? NColors.warn : NColors.ink,
-                ),
-              ),
+              child: amount == null
+                  ? Text(value, maxLines: 1, style: _valueStyle)
+                  : CountUp(amount!, style: _valueStyle),
             ),
             const Spacer(),
             DefaultTextStyle.merge(
@@ -178,10 +193,14 @@ class PageHeader extends StatelessWidget {
     super.key,
     this.subtitle,
     this.actions = const [],
+    this.info,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Tap the (i) next to the title for this.
+  final String? info;
   final List<Widget> actions;
 
   @override
@@ -197,8 +216,20 @@ class PageHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              title,
+            Text.rich(
+              TextSpan(
+                text: title,
+                children: [
+                  if (info != null)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: InfoDot(info!, size: 17),
+                      ),
+                    ),
+                ],
+              ),
               style: const TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -223,9 +254,12 @@ class PageHeader extends StatelessWidget {
 }
 
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.trailing});
+  const SectionTitle(this.text, {super.key, this.trailing, this.info});
   final String text;
   final Widget? trailing;
+
+  /// Tap the (i) for the explanation, instead of a paragraph under it.
+  final String? info;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -233,9 +267,19 @@ class SectionTitle extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  text,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (info != null) ...[const SizedBox(width: 6), InfoDot(info!)],
+            ],
           ),
         ),
         ?trailing,

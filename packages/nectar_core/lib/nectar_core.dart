@@ -35,3 +35,4 @@ export 'src/sheets/xlsx_tabs.dart';
 export 'src/sheets/tracker.dart';
 export 'src/sheets/run.dart';
 export 'src/search.dart';
+export 'src/business/partner.dart';
