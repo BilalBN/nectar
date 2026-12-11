@@ -277,4 +277,65 @@ void main() {
     // The tracker's payments now point at the ledger account.
     expect(eff.payments.first.accountId, 'ledger:hdfc');
   });
+
+  test('lunch or a cab on project work is a project expense', () {
+    final book = sample();
+    book.txns.add(
+      Txn(
+        id: 'food',
+        date: d(11, 20),
+        type: TxnType.expense,
+        amount: r(300),
+        accountId: 'hdfc',
+        description: 'Lunch at the Kiosk site',
+        category: 'Food',
+      ),
+    );
+    final x = untaggedBusiness(book).firstWhere((x) => x.txn.id == 'food');
+    expect(x.guess.kind, BizTagKind.expense);
+    expect(x.guess.projectId, 'ibm');
+  });
+
+  test('you are never your own vendor', () {
+    final book = NectarBook(
+      startDate: d(9, 1),
+      accounts: [Account(id: 'hdfc', name: 'HDFC', kind: AccountKind.bank)],
+      ownerNames: ['Bilal'],
+    );
+    final b = book.business;
+    b.projects.add(
+      Project(
+        id: 'ibm',
+        code: 'IBM-007',
+        name: 'Kiosk',
+        status: ProjectStatus.inProgress,
+        start: d(10, 1),
+      ),
+    );
+    b.vendors.add(Vendor(id: 'me', name: 'Bilal'));
+    b.lines.add(
+      CostLine(
+        id: 'l',
+        projectId: 'ibm',
+        item: 'Wayfinder screens',
+        vendorId: 'me',
+        status: LineStatus.approved,
+        cost: r(1000),
+      ),
+    );
+    book.txns.add(
+      Txn(
+        id: 't',
+        date: d(11, 2),
+        type: TxnType.expense,
+        amount: r(900),
+        accountId: 'hdfc',
+        description: 'Wayfinder screens printing',
+      ),
+    );
+    expect(
+      untaggedBusiness(book).where((x) => x.guess.vendorId == 'me'),
+      isEmpty,
+    );
+  });
 }

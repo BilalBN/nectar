@@ -45,46 +45,66 @@ class _LedgerPageState extends State<LedgerPage> {
     super.dispose();
   }
 
+  /// What the search found, when there's a search.
+  SearchResult<Txn>? found;
+
+  /// Why a "might be what you meant" entry was shown.
+  final Map<String, List<String>> why = {};
+
+  /// Where the close matches start in the list (null: none).
+  int? maybeFrom;
+
+  bool _keep(Txn t, {bool byMonth = true}) {
+    if (byMonth &&
+        month != null &&
+        (t.date.year != month!.$1 || t.date.month != month!.$2)) {
+      return false;
+    }
+    if (entity != null) {
+      final e = (t.entity == null || t.entity!.isEmpty)
+          ? 'Personal'
+          : t.entity!;
+      if (normalizeName(e) != normalizeName(entity!)) return false;
+    }
+    if (accountId != null &&
+        t.accountId != accountId &&
+        t.toAccountId != accountId) {
+      return false;
+    }
+    if (type != null && t.type != type) return false;
+    if (claimOnly && t.claim != Claim.toClaim) return false;
+    return true;
+  }
+
   List<Txn> _filtered(NectarBook b) {
-    final q = search.text.trim().toLowerCase();
+    final q = search.text.trim();
+    why.clear();
+    maybeFrom = null;
+    if (q.isNotEmpty) {
+      // A search looks through every month; exact matches come first.
+      final r = searchTxns(b, q, today: state.today);
+      found = r;
+      final exact = [
+        for (final h in r.exact)
+          if (_keep(h.item, byMonth: false)) h.item,
+      ];
+      final maybe = [
+        for (final h in r.maybe)
+          if (_keep(h.item, byMonth: false)) h.item,
+      ];
+      for (final h in r.maybe) {
+        why[h.item.id] = h.why;
+      }
+      if (maybe.isNotEmpty) maybeFrom = exact.length;
+      return [...exact, ...maybe];
+    }
+    found = null;
     // Same-day entries: the one added last shows first.
     final order = {for (var i = 0; i < b.txns.length; i++) b.txns[i].id: i};
-    final out =
-        b.txns.where((t) {
-          if (month != null &&
-              (t.date.year != month!.$1 || t.date.month != month!.$2)) {
-            return false;
-          }
-          if (entity != null) {
-            final e = (t.entity == null || t.entity!.isEmpty)
-                ? 'Personal'
-                : t.entity!;
-            if (normalizeName(e) != normalizeName(entity!)) return false;
-          }
-          if (accountId != null &&
-              t.accountId != accountId &&
-              t.toAccountId != accountId) {
-            return false;
-          }
-          if (type != null && t.type != type) return false;
-          if (claimOnly && t.claim != Claim.toClaim) return false;
-          if (q.isNotEmpty) {
-            final hay = [
-              t.description,
-              t.category ?? '',
-              t.entity ?? '',
-              b.account(t.accountId)?.name ?? '',
-              b.party(t.partyId)?.name ?? '',
-              amountInput(t.amount),
-            ].join(' ').toLowerCase();
-            if (!hay.contains(q)) return false;
-          }
-          return true;
-        }).toList()..sort((a, b) {
-          final c = b.date.compareTo(a.date);
-          return c != 0 ? c : order[b.id]!.compareTo(order[a.id]!);
-        });
-    return out;
+    return b.txns.where(_keep).toList()..sort((a, b) {
+      final c = b.date.compareTo(a.date);
+      return c != 0 ? c : order[b.id]!.compareTo(order[a.id]!);
+    });
   }
 
   List<(int, int)> _months(NectarBook b) {
@@ -118,7 +138,9 @@ class _LedgerPageState extends State<LedgerPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PageHeader(
-            month == null
+            found != null
+                ? 'Ledger · search, all months'
+                : month == null
                 ? 'Ledger · all months'
                 : 'Ledger · ${monthTitle(month!.$1, month!.$2)}',
             subtitle:
@@ -142,16 +164,72 @@ class _LedgerPageState extends State<LedgerPage> {
                             itemCount: rows.length,
                             separatorBuilder: (_, _) =>
                                 const Divider(height: 1),
-                            itemBuilder: (_, i) => TxnRow(
-                              key: ValueKey(rows[i].id),
-                              txn: rows[i],
-                              book: b,
-                              selected: rows[i].id == state.selectedTxnId,
-                              // On a phone, tap opens the entry to edit.
-                              onTap: narrow
-                                  ? () => _edit(rows[i])
-                                  : () => state.select(rows[i].id),
-                            ),
+                            itemBuilder: (_, i) {
+                              final row = TxnRow(
+                                key: ValueKey(rows[i].id),
+                                txn: rows[i],
+                                book: b,
+                                selected: rows[i].id == state.selectedTxnId,
+                                // On a phone, tap opens the entry to edit.
+                                onTap: narrow
+                                    ? () => _edit(rows[i])
+                                    : () => state.select(rows[i].id),
+                              );
+                              final reasons = why[rows[i].id] ?? const [];
+                              final head = found == null
+                                  ? null
+                                  : i == 0 && maybeFrom != 0
+                                  ? (maybeFrom == null ? null : 'Exact matches')
+                                  : i == maybeFrom
+                                  ? 'Might be what you meant'
+                                  : null;
+                              if (head == null && reasons.isEmpty) return row;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (head != null)
+                                    Container(
+                                      color: NColors.field,
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        8,
+                                        16,
+                                        8,
+                                      ),
+                                      child: Text(
+                                        head,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: NColors.muted,
+                                        ),
+                                      ),
+                                    ),
+                                  row,
+                                  if (reasons.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        0,
+                                        16,
+                                        8,
+                                      ),
+                                      child: Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          for (final w in reasons)
+                                            Chip2(
+                                              w,
+                                              fg: NColors.biz,
+                                              bg: NColors.bizTint,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                   ),
                 ),
@@ -216,20 +294,38 @@ class _LedgerPageState extends State<LedgerPage> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         SizedBox(
-          width: narrow ? (MediaQuery.sizeOf(context).width - 40) / 2 : 220,
+          width: narrow ? MediaQuery.sizeOf(context).width - 32 : 320,
           child: TextField(
             key: const Key('search'),
             controller: search,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Search',
-              prefixIcon: Icon(Icons.search, size: 18),
+              hintText: 'lunch · 10k mahesh · hostinger nov',
+              prefixIcon: const Icon(Icons.search, size: 18),
+              suffixIcon: search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close, size: 16),
+                      onPressed: () => setState(search.clear),
+                    ),
             ),
           ),
         ),
-        drop<(int, int)>('Month', month, {
-          for (final m in _months(b)) m: monthTitle(m.$1, m.$2),
-        }, (v) => month = v),
+        for (final u in found?.query.understood ?? const <Understood>[])
+          InputChip(
+            key: Key('understood-${u.label}'),
+            label: Text(u.label),
+            avatar: const Icon(Icons.auto_awesome, size: 14),
+            onDeleted: () => setState(() {
+              search.text = withoutPart(search.text, u);
+            }),
+          ),
+        if (found == null)
+          drop<(int, int)>('Month', month, {
+            for (final m in _months(b)) m: monthTitle(m.$1, m.$2),
+          }, (v) => month = v),
         if (!narrow)
           drop<String>('Company', entity, {
             for (final e in b.entities) e: e,

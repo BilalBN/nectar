@@ -454,6 +454,8 @@ List<TagSuggestion> untaggedBusiness(
       final byLine = {
         for (final l in b.lines)
           if (l.status == LineStatus.approved &&
+              // Not your own lines: you don't pay yourself.
+              (vendorWords[l.vendorId]?.isNotEmpty ?? false) &&
               words([l.item])
                   .where((w) => w.length >= 5)
                   .toSet()
@@ -474,6 +476,24 @@ List<TagSuggestion> untaggedBusiness(
     }
     final project = lineProject ?? _projectFor(b, text, vendor);
     final isBizCategory = t.category == businessCategory;
+    // Food or travel on project work ("Lunch - IBM Wayfinder visit",
+    // "Uber to the site") is a project expense, not a vendor payment.
+    final named = _namedProject(b, text);
+    if (t.type == TxnType.expense &&
+        t.amount <= 500000 &&
+        _isSpend(t, text) &&
+        (named ?? project) != null &&
+        (vendor != null || lineProject != null || named != null)) {
+      final p = named ?? project!;
+      out.add(
+        TagSuggestion(
+          t,
+          BizTag(kind: BizTagKind.expense, projectId: p.id),
+          'Food or travel for ${p.code}? A project expense',
+        ),
+      );
+      continue;
+    }
     if (vendor == null && !isBizCategory && lineProject == null) continue;
     final incoming = t.type.isInflow;
     final BizTag guess;
@@ -525,6 +545,63 @@ List<TagSuggestion> untaggedBusiness(
   }
   out.sort((a, b) => b.txn.date.compareTo(a.txn.date));
   return out;
+}
+
+const _spendWords = {
+  'lunch',
+  'dinner',
+  'breakfast',
+  'food',
+  'snacks',
+  'snack',
+  'tea',
+  'coffee',
+  'meal',
+  'swiggy',
+  'zomato',
+  'uber',
+  'ola',
+  'rapido',
+  'cab',
+  'taxi',
+  'auto',
+  'travel',
+  'flight',
+  'train',
+  'bus',
+  'hotel',
+  'stay',
+  'fuel',
+  'petrol',
+  'diesel',
+  'parking',
+  'toll',
+  'driver',
+  'metro',
+};
+
+bool _isSpend(Txn t, Set<String> text) {
+  if (text.any(_spendWords.contains)) return true;
+  final c = normalizeName(t.category ?? '');
+  return c.contains('food') ||
+      c.contains('travel') ||
+      c.contains('transport') ||
+      c.contains('fuel') ||
+      c.contains('eating');
+}
+
+/// A project named in the text by its name ("Wayfinder"), not just a
+/// short code that could mean something else.
+Project? _namedProject(BusinessBook b, Set<String> text) {
+  final hits = [
+    for (final p in b.projects)
+      // Only projects under way (not quotes, not finished ones).
+      if (p.status != ProjectStatus.lead &&
+          p.status != ProjectStatus.completed &&
+          p.status != ProjectStatus.cancelled)
+        if (words([p.name]).any(text.contains)) p,
+  ];
+  return hits.length == 1 ? hits.single : null;
 }
 
 final _payWord = RegExp(

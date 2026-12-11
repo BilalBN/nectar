@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import 'business/area.dart';
 import 'business/dashboard.dart';
 import 'entry_editor.dart';
+import 'global_search.dart';
 import 'pages/accounts_page.dart';
 import 'pages/cards_page.dart';
 import 'pages/categories_page.dart';
@@ -48,6 +49,11 @@ class _ShellState extends State<Shell> {
             quickFocus.requestFocus(),
         const SingleActivator(LogicalKeyboardKey.keyK, control: true): () =>
             quickFocus.requestFocus(),
+        // Search everything.
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
+            showGlobalSearch(context, s),
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            showGlobalSearch(context, s),
         // Lock right away, like ⌘L in a password manager.
         const SingleActivator(LogicalKeyboardKey.keyL, meta: true): () {
           if (s.lockEnabled) s.lockNow();
@@ -93,7 +99,14 @@ class _ShellState extends State<Shell> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            key: const Key('openSearch'),
+                            tooltip: 'Search everything (⌘F)',
+                            onPressed: () => showGlobalSearch(context, s),
+                            icon: const Icon(Icons.search),
+                          ),
+                          const SizedBox(width: 8),
                           if (s.businessMode)
                             BizAddButton(
                               state: s,
