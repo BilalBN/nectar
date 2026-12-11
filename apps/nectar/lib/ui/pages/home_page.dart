@@ -174,11 +174,30 @@ class HomePage extends StatelessWidget {
               ),
       ),
       'due' => _Num(
+        key: const Key('dueTile'),
         label: 'Due in 10 days',
         value: money(dueTotal),
         warn: due.any((d) => d.date.difference(today).inDays <= 4),
         footnote: Text(
-          '${due.length} ${due.length == 1 ? 'payment' : 'payments'}',
+          due.isEmpty
+              ? 'Card bills and regular payments'
+              : '${due.length} ${due.length == 1 ? 'payment' : 'payments'}: '
+                    '${due.map((d) => d.title).join(', ')}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        // The list, with a button to log each one when it's paid.
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (c) => Dialog(
+            insetPadding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: SingleChildScrollView(
+                child: _DueSoon(state: state, items: due, today: today),
+              ),
+            ),
+          ),
         ),
       ),
       _ => null,
