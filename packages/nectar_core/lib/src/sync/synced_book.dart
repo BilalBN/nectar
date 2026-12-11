@@ -5,6 +5,7 @@ import '../codec.dart';
 import '../companies.dart';
 import '../statement/statement.dart';
 import '../ids.dart';
+import '../files.dart';
 import '../model.dart';
 import 'hlc.dart';
 
@@ -141,6 +142,10 @@ class SyncedBook {
   void putReview(ReviewItem r) => _record('review:${r.id}', _reviewToJson(r));
   void deleteReview(String id) => _record('review:$id', null);
 
+  /// A file's record (not the file itself).
+  void putFile(Attachment a) => _record('file:${a.id}', attachmentToJson(a));
+  void deleteFile(String id) => _record('file:$id', null);
+
   /// Saves a business record (project, vendor, cost line, receipt...).
   void putBiz(Object record) =>
       _record(bizKeyOf(record), bizRecordToJson(record));
@@ -216,6 +221,9 @@ class SyncedBook {
     }
     for (final r in book.review) {
       put('review:${r.id}', _reviewToJson(r));
+    }
+    for (final a in book.attachments) {
+      put('file:${a.id}', attachmentToJson(a));
     }
     if (!book.business.isEmpty || book.business.gstRegistered.isNotEmpty) {
       put('bmeta', bizMetaToJson(book.business));
@@ -333,6 +341,12 @@ class SyncedBook {
           b.review,
           (r) => r.id == id,
           data == null ? null : _reviewFromJson(id, data),
+        );
+      case 'file':
+        upsert<Attachment>(
+          b.attachments,
+          (a) => a.id == id,
+          data == null ? null : attachmentFromJson(data),
         );
       case 'bmeta':
         if (data != null) applyBizMeta(b.business, data);

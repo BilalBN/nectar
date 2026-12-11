@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import 'file_vault.dart';
 import 'sheets_sync.dart';
 
 import 'store.dart';
@@ -59,6 +60,7 @@ class AppState extends ChangeNotifier {
     ApiFactory? api,
     this.deviceName = 'Device',
     this.autoSync = true,
+    this.filesDir,
   }) : clock = clock ?? DateTime.now,
        _api = api ?? ((s, t) => SyncApi(s, token: t));
 
@@ -122,6 +124,7 @@ class AppState extends ChangeNotifier {
     _startTimers();
     sheets.start();
     if (isSyncSetUp) unawaited(syncNow());
+    if (autoSync && book != null) unawaited(files.process());
   }
 
   Future<void> _changed() async {
@@ -269,7 +272,31 @@ class AppState extends ChangeNotifier {
   /// Google Sheets sync (runs on the Mac).
   late SheetsSync sheets = SheetsSync(this);
 
+  /// Where this device keeps attached files (tests pass a temp folder).
+  final Directory? filesDir;
+
+  /// Bills and other attached files.
+  late FileVault files = FileVault(this, root: filesDir);
+
+  Future<void> saveFileRecord(Attachment a) async {
+    _synced!.putFile(a);
+    await _changed();
+  }
+
+  Future<void> removeFileRecord(String id) async {
+    _synced!.deleteFile(id);
+    await _changed();
+  }
+
+  /// The server, for relaying files (null without sync).
+  SyncApi? get fileApi => isSyncSetUp ? _client() : null;
+  BookCipher? get fileCipher =>
+      isSyncSetUp ? BookCipher.fromBase64(syncState!.bookKey!) : null;
+
   Future<void> deleteTxn(String id) async {
+    for (final a in book!.filesFor('txn:$id')) {
+      await files.remove(a);
+    }
     _synced!.deleteTxn(id);
     if (selectedTxnId == id) selectedTxnId = null;
     await _changed();
@@ -1114,6 +1141,7 @@ class AppState extends ChangeNotifier {
         _client(),
       );
       final report = await engine.syncOnce(now: clock());
+      if (autoSync) unawaited(files.process());
       syncError = null;
       syncOffline = false;
       if (report.applied > 0) {

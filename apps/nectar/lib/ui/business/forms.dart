@@ -6,6 +6,7 @@ import 'package:nectar_core/nectar_core.dart';
 
 import '../../state/app_state.dart';
 import '../editors.dart' show askText;
+import '../attachments.dart';
 import '../form_sheet.dart';
 import '../format.dart';
 import '../theme.dart';
@@ -1142,6 +1143,11 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
         ),
         LabeledField(label: 'Notes', controller: notes),
         LedgerNote(state: widget.state, accountIds: [accountId]),
+        if (r != null)
+          FilesStrip(
+            state: widget.state,
+            owner: ownerKeyFor('breceipt', r!.id),
+          ),
       ],
       actions: _actions(
         context,
@@ -1493,6 +1499,8 @@ class _PaymentEditorState extends State<_PaymentEditor> {
         ),
         LabeledField(label: 'Notes', controller: notes),
         LedgerNote(state: widget.state, accountIds: [accountId]),
+        if (p != null)
+          FilesStrip(state: widget.state, owner: ownerKeyFor('bpay', p!.id)),
       ],
       actions: _actions(
         context,
@@ -1763,6 +1771,11 @@ class _ExpenseEditorState extends State<_ExpenseEditor> {
         ),
         LabeledField(label: 'Notes', controller: notes),
         LedgerNote(state: widget.state, accountIds: [accountId]),
+        if (e != null)
+          FilesStrip(
+            state: widget.state,
+            owner: ownerKeyFor('bexpense', e!.id),
+          ),
       ],
       actions: _actions(
         context,
@@ -1813,13 +1826,30 @@ class _DocEditorState extends State<_DocEditor> {
   bool get forVendor =>
       type == DocType.vendorQuote || type == DocType.vendorInvoice;
 
+  /// Known before saving, so the file can be attached right away.
+  late final String docId = d?.id ?? newId();
+  bool saved = false;
+
+  @override
+  void dispose() {
+    // Closed without saving a new document: its files go too.
+    if (!saved && d == null) {
+      final s = widget.state;
+      for (final a in s.book!.filesFor('bdoc:$docId')) {
+        s.files.remove(a);
+      }
+    }
+    super.dispose();
+  }
+
   Future<void> save() async {
     if (number.text.trim().isEmpty) {
       return setState(() => error = 'Enter the document number.');
     }
+    saved = true;
     await widget.state.saveBiz(
       BizDocument(
-        id: d?.id ?? newId(),
+        id: docId,
         projectId: widget.projectId,
         type: type,
         number: number.text.trim(),
@@ -1889,6 +1919,13 @@ class _DocEditorState extends State<_DocEditor> {
           onChanged: (v) => setState(() => vendorId = v),
         ),
       LabeledField(label: 'Notes', controller: notes),
+      const SizedBox(height: 4),
+      FilesStrip(
+        key: const Key('docFiles'),
+        state: widget.state,
+        owner: 'bdoc:$docId',
+        label: 'The document (PDF, Word, photo)',
+      ),
     ],
     actions: _actions(
       context,

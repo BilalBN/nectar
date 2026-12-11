@@ -61,11 +61,30 @@ class TxnRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      t.description.isEmpty ? t.type.label : t.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            t.description.isEmpty
+                                ? t.type.label
+                                : t.description,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ),
+                        if (book.attachments.any(
+                          (a) => a.owner == 'txn:${t.id}',
+                        ))
+                          const Padding(
+                            padding: EdgeInsets.only(left: 4),
+                            child: Icon(
+                              Icons.attach_file,
+                              size: 14,
+                              color: NColors.muted,
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(

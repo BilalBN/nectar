@@ -853,6 +853,14 @@ Widget _event(
     ProjectExpense() => txnIdOf(r.id) != null,
     _ => false,
   };
+  final owner = switch (r) {
+    ClientReceipt() => ownerKeyFor('breceipt', r.id),
+    VendorPayment() => ownerKeyFor('bpay', r.id),
+    ProjectExpense() => ownerKeyFor('bexpense', r.id),
+    BizDocument() => ownerKeyFor('bdoc', r.id),
+    _ => '',
+  };
+  final files = s.book!.attachments.where((a) => a.owner == owner).length;
   return InkWell(
     onTap: onTap,
     child: Padding(
@@ -872,11 +880,33 @@ Widget _event(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    if (files > 0) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.attach_file,
+                        size: 14,
+                        color: NColors.muted,
+                      ),
+                      if (files > 1)
+                        Text(
+                          '$files',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: NColors.muted,
+                          ),
+                        ),
+                    ],
+                  ],
                 ),
                 if (detail.isNotEmpty || inLedger)
                   Text(

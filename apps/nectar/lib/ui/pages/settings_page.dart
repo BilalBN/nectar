@@ -14,6 +14,7 @@ import '../theme.dart';
 import '../business/import_sheet.dart';
 import 'home_page.dart';
 import '../widgets.dart';
+import '../attachments.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key, required this.state});
@@ -61,6 +62,8 @@ class SettingsPage extends StatelessWidget {
         SyncPanel(state: state),
         const SizedBox(height: 16),
         SheetsPanel(state: state),
+        const SizedBox(height: 16),
+        FilesSettings(state: state),
         const SizedBox(height: 16),
         Panel(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

@@ -8,6 +8,7 @@ import '../format.dart';
 import '../theme.dart';
 import '../txn_row.dart';
 import '../widgets.dart';
+import '../attachments.dart';
 
 class LedgerPage extends StatefulWidget {
   const LedgerPage({super.key, required this.state});
@@ -256,9 +257,16 @@ class _LedgerPageState extends State<LedgerPage> {
     title: 'Edit entry',
     onSave: (d) => state.saveDraft(d, editingId: t.id),
     onDelete: () => state.deleteTxn(t.id),
-    footer: t.type == TxnType.transfer
-        ? null
-        : BusinessTagButton(state: state, txn: t, closeFirst: true),
+    footer: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (t.type != TxnType.transfer)
+          BusinessTagButton(state: state, txn: t, closeFirst: true),
+        const SizedBox(height: 12),
+        FilesStrip(state: state, owner: 'txn:${t.id}'),
+      ],
+    ),
   );
 
   Widget _filters(NectarBook b, bool narrow) {
@@ -386,79 +394,85 @@ class _Detail extends StatelessWidget {
             ),
           );
 
-    return Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${t.type.label} · ${shortDate(t.date)}',
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Close',
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => state.select(null),
-              ),
-            ],
-          ),
-          Text(
-            t.description.isEmpty ? t.type.label : t.description,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            moneyExact(t.amount),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          row(
-            t.type == TxnType.transfer ? 'From' : 'Account',
-            b.account(t.accountId)?.name,
-          ),
-          row('To', b.account(t.toAccountId)?.name),
-          row('Category', t.category),
-          row(
-            'Company',
-            t.type == TxnType.transfer ? null : (t.entity ?? 'Personal'),
-          ),
-          row('Claim', t.claim == Claim.none ? null : t.claim.label),
-          row('Party', b.party(t.partyId)?.name),
-          row(
-            'Business',
-            t.business == null ? null : tagSummary(state.bizBook, t.business!),
-          ),
-          row('Notes', t.notes),
-          row('From sheet', t.sheetRef),
-          if (t.type != TxnType.transfer) ...[
-            const SizedBox(height: 10),
-            BusinessTagButton(state: state, txn: t),
-          ],
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  key: const Key('editEntry'),
-                  onPressed: () => EntryEditor.show(
-                    context,
-                    state: state,
-                    draft: state.draftFromTxn(t),
-                    title: 'Edit entry',
-                    onSave: (d) => state.saveDraft(d, editingId: t.id),
-                    onDelete: () => state.deleteTxn(t.id),
+    return SingleChildScrollView(
+      child: Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${t.type.label} · ${shortDate(t.date)}',
+                    style: const TextStyle(fontSize: 12, color: NColors.muted),
                   ),
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Edit'),
                 ),
-              ),
+                IconButton(
+                  tooltip: 'Close',
+                  icon: const Icon(Icons.close, size: 18),
+                  onPressed: () => state.select(null),
+                ),
+              ],
+            ),
+            Text(
+              t.description.isEmpty ? t.type.label : t.description,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              moneyExact(t.amount),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            row(
+              t.type == TxnType.transfer ? 'From' : 'Account',
+              b.account(t.accountId)?.name,
+            ),
+            row('To', b.account(t.toAccountId)?.name),
+            row('Category', t.category),
+            row(
+              'Company',
+              t.type == TxnType.transfer ? null : (t.entity ?? 'Personal'),
+            ),
+            row('Claim', t.claim == Claim.none ? null : t.claim.label),
+            row('Party', b.party(t.partyId)?.name),
+            row(
+              'Business',
+              t.business == null
+                  ? null
+                  : tagSummary(state.bizBook, t.business!),
+            ),
+            row('Notes', t.notes),
+            row('From sheet', t.sheetRef),
+            if (t.type != TxnType.transfer) ...[
+              const SizedBox(height: 10),
+              BusinessTagButton(state: state, txn: t),
             ],
-          ),
-        ],
+            const SizedBox(height: 12),
+            FilesStrip(state: state, owner: 'txn:${t.id}'),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('editEntry'),
+                    onPressed: () => EntryEditor.show(
+                      context,
+                      state: state,
+                      draft: state.draftFromTxn(t),
+                      title: 'Edit entry',
+                      onSave: (d) => state.saveDraft(d, editingId: t.id),
+                      onDelete: () => state.deleteTxn(t.id),
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Edit'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

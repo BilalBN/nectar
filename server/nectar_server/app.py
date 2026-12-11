@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+import re
+import time
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -14,6 +17,15 @@ from .db import Store
 MAX_BLOB = 2_000_000  # one sealed change; a whole-book snapshot fits easily
 MAX_BATCH = 500
 PAGE = 500
+
+# Files (bills, invoices) only pass through: a phone leaves one here, sealed,
+# and the Mac takes it into Google Drive and deletes it. Parts stay under the
+# proxy's 10 MB request limit.
+MAX_PART = 8 * 1024 * 1024
+MAX_FILE = 200 * 1024 * 1024
+MAX_RELAY = 2 * 1024 * 1024 * 1024  # everything waiting, together
+FILE_DAYS = 30
+_FILE_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class SetupBody(BaseModel):
@@ -40,6 +52,29 @@ def create_app(store: Store | None = None) -> FastAPI:
         store = Store(Path(os.environ.get("NECTAR_DATA", "data")) / "nectar.db")
     app = FastAPI(title="Nectar sync", version=__version__, docs_url=None, redoc_url=None)
     app.state.store = store
+    files = store.path.parent / "files"
+    files.mkdir(parents=True, exist_ok=True)
+    swept = {"at": 0.0}
+
+    def sweep(force: bool = False) -> None:
+        """Clears files nobody collected in 30 days, and half-sent parts
+        after a day. At most once an hour."""
+        now = time.time()
+        if not force and now - swept["at"] < 3600:
+            return
+        swept["at"] = now
+        for f in files.iterdir():
+            age = now - f.stat().st_mtime
+            if (".part" in f.name and age > 86400) or age > FILE_DAYS * 86400:
+                f.unlink(missing_ok=True)
+
+    def file_path(file_id: str) -> Path:
+        if not _FILE_ID.match(file_id):
+            raise HTTPException(400, "Bad file id.")
+        return files / file_id
+
+    def waiting_bytes() -> int:
+        return sum(f.stat().st_size for f in files.iterdir())
 
     def device(authorization: str = Header(default="")) -> dict:
         token = authorization.removeprefix("Bearer ").strip()
@@ -86,6 +121,72 @@ def create_app(store: Store | None = None) -> FastAPI:
     ):
         ops, last, more = store.pull(since, limit)
         return {"ops": ops, "last_seq": last, "more": more}
+
+    @app.put("/v1/files/{file_id}")
+    async def put_file(
+        file_id: str,
+        request: Request,
+        part: int = Query(default=0, ge=0),
+        parts: int = Query(default=1, ge=1, le=MAX_FILE // MAX_PART + 1),
+        me: dict = Depends(device),
+    ):
+        """One part of a sealed file. The file is whole once every part
+        has arrived."""
+        sweep()
+        target = file_path(file_id)
+        if part >= parts:
+            raise HTTPException(400, "Bad part number.")
+        body = await request.body()
+        if not body or len(body) > MAX_PART:
+            raise HTTPException(413, "Each part must be 1 byte to 8 MB.")
+        if waiting_bytes() + len(body) > MAX_RELAY:
+            raise HTTPException(507, "The server's file relay is full. Open Nectar on the Mac so it collects the waiting files.")
+        tmp = files / f"{file_id}.part{part}.tmp"
+        tmp.write_bytes(body)
+        tmp.rename(files / f"{file_id}.part{part}")
+        have = [files / f"{file_id}.part{i}" for i in range(parts)]
+        if not all(p.exists() for p in have):
+            return {"stored": part, "complete": False}
+        whole = files / f"{file_id}.tmp"
+        with whole.open("wb") as out:
+            for p in have:
+                out.write(p.read_bytes())
+        if whole.stat().st_size > MAX_FILE:
+            whole.unlink()
+            for p in have:
+                p.unlink(missing_ok=True)
+            raise HTTPException(413, "Files can be up to 200 MB.")
+        whole.rename(target)
+        for p in have:
+            p.unlink(missing_ok=True)
+        return {"stored": part, "complete": True, "size": target.stat().st_size}
+
+    @app.get("/v1/files/{file_id}")
+    def get_file(file_id: str, me: dict = Depends(device)):
+        sweep()
+        p = file_path(file_id)
+        if not p.exists():
+            raise HTTPException(404, "That file isn't waiting on the server.")
+        return FileResponse(p, media_type="application/octet-stream")
+
+    @app.delete("/v1/files/{file_id}")
+    def delete_file(file_id: str, me: dict = Depends(device)):
+        p = file_path(file_id)
+        p.unlink(missing_ok=True)
+        for part in files.glob(f"{file_id}.part*"):
+            part.unlink(missing_ok=True)
+        return {"deleted": file_id}
+
+    @app.get("/v1/files")
+    def list_files(me: dict = Depends(device)):
+        """What's waiting, so devices can tell what to collect."""
+        sweep()
+        return {
+            "files": sorted(
+                f.name for f in files.iterdir() if "." not in f.name
+            ),
+            "bytes": waiting_bytes(),
+        }
 
     @app.get("/v1/devices")
     def devices(me: dict = Depends(device)):

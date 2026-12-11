@@ -79,6 +79,73 @@ class SyncApi implements SyncTransport {
     throw SyncError(msg, signedOut: r.statusCode == 401);
   }
 
+  // ----------------------------------------------------------- files
+
+  static const partSize = 8 * 1024 * 1024;
+
+  Future<http.Response> _raw(
+    String method,
+    String path, {
+    List<int>? body,
+    Map<String, String>? query,
+  }) async {
+    final uri = Uri.parse('$base$path').replace(queryParameters: query);
+    try {
+      final req = http.Request(method, uri)
+        ..headers.addAll({
+          'content-type': 'application/octet-stream',
+          if (token != null) 'authorization': 'Bearer $token',
+        });
+      if (body != null) req.bodyBytes = body;
+      return await http.Response.fromStream(
+        await _http.send(req).timeout(const Duration(minutes: 3)),
+      );
+    } on SocketException {
+      throw SyncError('Can’t reach $base.', offline: true);
+    } on TimeoutException {
+      throw SyncError('$base took too long to answer.', offline: true);
+    } on http.ClientException catch (e) {
+      throw SyncError('Can’t reach $base (${e.message}).', offline: true);
+    }
+  }
+
+  SyncError _fail(http.Response r) {
+    String msg = 'Server said ${r.statusCode}.';
+    try {
+      final d = (jsonDecode(r.body) as Map)['detail'];
+      if (d is String) msg = d;
+    } catch (_) {}
+    return SyncError(msg, signedOut: r.statusCode == 401);
+  }
+
+  /// Leaves a sealed file on the server, in parts under the proxy's limit.
+  Future<void> putFile(String id, List<int> sealed) async {
+    final parts = (sealed.length / partSize).ceil().clamp(1, 1 << 20);
+    for (var i = 0; i < parts; i++) {
+      final end = ((i + 1) * partSize).clamp(0, sealed.length);
+      final r = await _raw(
+        'PUT',
+        '/v1/files/$id',
+        body: sealed.sublist(i * partSize, end),
+        query: {'part': '$i', 'parts': '$parts'},
+      );
+      if (r.statusCode >= 300) throw _fail(r);
+    }
+  }
+
+  /// The sealed file, or null if it isn't waiting on the server.
+  Future<List<int>?> getFile(String id) async {
+    final r = await _raw('GET', '/v1/files/$id');
+    if (r.statusCode == 404) return null;
+    if (r.statusCode >= 300) throw _fail(r);
+    return r.bodyBytes;
+  }
+
+  Future<void> deleteFile(String id) async {
+    final r = await _raw('DELETE', '/v1/files/$id');
+    if (r.statusCode >= 300 && r.statusCode != 404) throw _fail(r);
+  }
+
   Future<bool> health() async =>
       (await _call('GET', '/v1/health'))['status'] == 'ok';
 

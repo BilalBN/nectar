@@ -26,6 +26,15 @@ class BookCipher {
     return base64Encode(box.concatenation());
   }
 
+  /// A file, sealed: nonce + ciphertext + tag.
+  Future<List<int>> sealBytes(List<int> plain) async =>
+      (await _algo.encrypt(plain, secretKey: _key)).concatenation();
+
+  Future<List<int>> openBytes(List<int> sealed) => _algo.decrypt(
+    SecretBox.fromConcatenation(sealed, nonceLength: 12, macLength: 16),
+    secretKey: _key,
+  );
+
   /// Throws [SecretBoxAuthenticationError] if the text was changed or was
   /// sealed with another key.
   Future<String> open(String sealed) async {

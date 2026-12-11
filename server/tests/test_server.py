@@ -131,3 +131,40 @@ def test_reset_starts_over(tmp_path, monkeypatch, capsys):
     s = Store(tmp_path / "data" / "nectar.db")
     assert s.stats() == {"ops": 0, "devices": 0}
     assert s.has_devices() is False
+
+
+def test_files_pass_through_in_parts(client, store):
+    h = first_device(client, store)
+    data = bytes(range(256)) * 100
+    r = client.put("/v1/files/f1?part=1&parts=2", content=data[12800:], headers=h)
+    assert r.json()["complete"] is False
+    assert client.get("/v1/files/f1", headers=h).status_code == 404
+    r = client.put("/v1/files/f1?part=0&parts=2", content=data[:12800], headers=h)
+    assert r.json()["complete"] is True
+    assert client.get("/v1/files", headers=h).json()["files"] == ["f1"]
+    assert client.get("/v1/files/f1", headers=h).content == data
+    assert client.delete("/v1/files/f1", headers=h).status_code == 200
+    assert client.get("/v1/files/f1", headers=h).status_code == 404
+    assert client.get("/v1/files", headers=h).json() == {"files": [], "bytes": 0}
+
+
+def test_files_need_a_device_and_a_clean_id(client, store):
+    assert client.put("/v1/files/f1", content=b"x").status_code == 401
+    h = first_device(client, store)
+    assert client.put("/v1/files/..%2Fx", content=b"x", headers=h).status_code in (400, 404)
+    assert client.put("/v1/files/a.b", content=b"x", headers=h).status_code == 400
+    assert client.put("/v1/files/f2", content=b"", headers=h).status_code == 413
+
+
+def test_old_files_are_cleared(client, store, tmp_path):
+    import os
+    import time
+
+    h = first_device(client, store)
+    client.put("/v1/files/old", content=b"x", headers=h)
+    p = store.path.parent / "files" / "old"
+    past = time.time() - 31 * 86400
+    os.utime(p, (past, past))
+    # The sweep runs at most hourly; a fresh app sweeps on first use.
+    fresh = TestClient(create_app(store))
+    assert fresh.get("/v1/files", headers=h).json()["files"] == []

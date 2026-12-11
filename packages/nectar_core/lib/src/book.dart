@@ -3,6 +3,7 @@ import 'companies.dart';
 import 'ids.dart';
 import 'import_personal_sheet.dart';
 import 'ledger.dart';
+import 'files.dart';
 import 'model.dart';
 import 'money.dart';
 import 'quick_entry.dart';
@@ -81,7 +82,9 @@ class NectarBook {
     Map<String, StatementLayout>? layouts,
     List<String>? ownerNames,
     BusinessBook? business,
-  }) : ownerNames = ownerNames ?? [],
+    List<Attachment>? attachments,
+  }) : attachments = attachments ?? [],
+       ownerNames = ownerNames ?? [],
        companies = companies ?? Companies(),
        business = business ?? BusinessBook(),
        layouts = layouts ?? {},
@@ -136,6 +139,10 @@ class NectarBook {
 
   /// Projects, vendors, client and vendor payments (the business side).
   BusinessBook business;
+
+  /// Bills, invoices and other files attached to entries (records only;
+  /// the files themselves live in Google Drive and on devices).
+  final List<Attachment> attachments;
 
   /// Companies offered for a new entry on [date]: a replaced name is hidden
   /// from its rename date on (old entries keep it).
