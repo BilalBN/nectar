@@ -61,6 +61,7 @@ class AppState extends ChangeNotifier {
     this.deviceName = 'Device',
     this.autoSync = true,
     this.filesDir,
+    this.appVersion = 'dev',
   }) : clock = clock ?? DateTime.now,
        _api = api ?? ((s, t) => SyncApi(s, token: t));
 
@@ -272,6 +273,9 @@ class AppState extends ChangeNotifier {
   /// Google Sheets sync (runs on the Mac).
   late SheetsSync sheets = SheetsSync(this);
 
+  /// "0.8.2 (build 14)": shown in Settings and to the other devices.
+  String appVersion;
+
   /// Where this device keeps attached files (tests pass a temp folder).
   final Directory? filesDir;
 
@@ -286,6 +290,19 @@ class AppState extends ChangeNotifier {
   Future<void> removeFileRecord(String id) async {
     _synced!.deleteFile(id);
     await _changed();
+  }
+
+  /// Tells the other devices this one's name and Nectar version.
+  void _announce() {
+    final id = syncState?.deviceId;
+    if (id == null || _synced == null) return;
+    final now = book!.devices[id];
+    if (now?['version'] == appVersion && now?['name'] == deviceName) return;
+    _synced!.putDevice(id, {
+      'name': deviceName,
+      'version': appVersion,
+      'at': clock().toUtc().toIso8601String(),
+    });
   }
 
   /// The server, for relaying files (null without sync).
@@ -1059,11 +1076,17 @@ class AppState extends ChangeNotifier {
 
   void unlock() {
     locked = false;
+    lockedByHand = false;
     notifyListeners();
   }
 
-  void lockNow() {
+  /// Locked on purpose (⌘L): the lock screen waits for Unlock instead of
+  /// asking for the fingerprint straight away.
+  bool lockedByHand = false;
+
+  void lockNow({bool byHand = false}) {
     if (!lockEnabled) return;
+    lockedByHand = byHand;
     locked = true;
     notifyListeners();
   }
@@ -1140,6 +1163,7 @@ class AppState extends ChangeNotifier {
         BookCipher.fromBase64(syncState!.bookKey!),
         _client(),
       );
+      _announce();
       final report = await engine.syncOnce(now: clock());
       if (autoSync) unawaited(files.process());
       syncError = null;

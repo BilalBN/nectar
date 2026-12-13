@@ -247,6 +247,7 @@ Map<String, Object?> bookToJson(NectarBook b) => {
   'business': ?businessToJson(b.business),
   if (b.attachments.isNotEmpty)
     'files': [for (final a in b.attachments) attachmentToJson(a)],
+  if (b.devices.isNotEmpty) 'devices': b.devices,
 };
 
 NectarBook bookFromJson(Map<String, Object?> j) {
@@ -260,59 +261,64 @@ NectarBook bookFromJson(Map<String, Object?> j) {
     ...?(j[k] as List?)?.cast<Map<String, Object?>>(),
   ];
   return NectarBook(
-    startDate: _pd(j['startDate'] as String),
-    monthlyLimit: j['monthlyLimit'] as int?,
-    entities: [...?(j['entities'] as List?)?.cast<String>()],
-    ownerNames: [...?(j['ownerNames'] as List?)?.cast<String>()],
-    companies: Companies.fromJson(
-      (j['companies'] as Map?)?.cast<String, Object?>(),
-    ),
-    layouts: {
-      for (final l in (j['layouts'] as List?) ?? const [])
-        (l as Map)['signature'] as String: StatementLayout.fromJson(
-          l.cast<String, Object?>(),
-        ),
-    },
-    categories: [
-      for (final c in list('categories'))
-        Category(c['name'] as String, monthlyLimit: c['limit'] as int?),
-    ],
-    accounts: [for (final a in list('accounts')) accountFromJson(a)],
-    parties: [for (final p in list('parties')) partyFromJson(p)],
-    recurring: [for (final r in list('recurring')) recurringFromJson(r)],
-    txns: [for (final t in list('txns')) txnFromJson(t)],
-    review: [
-      for (final r in list('review'))
-        ReviewItem(
-          id: r['id'] as String,
-          source: (r['source'] as String?) ?? 'Sheet',
-          raw: _rawFromJson(r['raw'] as Map<String, Object?>),
-          issues: [
-            for (final i in (r['issues'] as List).cast<Map<String, Object?>>())
-              Issue(i['field'] as String, i['message'] as String),
-          ],
-        ),
-    ],
-    statements: [
-      for (final s in list('statements'))
-        CardStatement(
-          cardId: s['card'] as String,
-          date: _pd(s['date'] as String),
-          total: s['total'] as int,
-          dueDate: s['due'] == null ? null : _pd(s['due'] as String),
-        ),
-    ],
-    business: businessFromJson(
-      (j['business'] as Map?)?.cast<String, Object?>(),
-    ),
-    attachments: [for (final a in list('files')) attachmentFromJson(a)],
-    actuals: {
-      for (final a in list('actuals'))
-        a['account'] as String: ActualBalance(
-          a['account'] as String,
-          a['amount'] as int,
-          _pd(a['asOf'] as String),
-        ),
-    },
-  );
+      startDate: _pd(j['startDate'] as String),
+      monthlyLimit: j['monthlyLimit'] as int?,
+      entities: [...?(j['entities'] as List?)?.cast<String>()],
+      ownerNames: [...?(j['ownerNames'] as List?)?.cast<String>()],
+      companies: Companies.fromJson(
+        (j['companies'] as Map?)?.cast<String, Object?>(),
+      ),
+      layouts: {
+        for (final l in (j['layouts'] as List?) ?? const [])
+          (l as Map)['signature'] as String: StatementLayout.fromJson(
+            l.cast<String, Object?>(),
+          ),
+      },
+      categories: [
+        for (final c in list('categories'))
+          Category(c['name'] as String, monthlyLimit: c['limit'] as int?),
+      ],
+      accounts: [for (final a in list('accounts')) accountFromJson(a)],
+      parties: [for (final p in list('parties')) partyFromJson(p)],
+      recurring: [for (final r in list('recurring')) recurringFromJson(r)],
+      txns: [for (final t in list('txns')) txnFromJson(t)],
+      review: [
+        for (final r in list('review'))
+          ReviewItem(
+            id: r['id'] as String,
+            source: (r['source'] as String?) ?? 'Sheet',
+            raw: _rawFromJson(r['raw'] as Map<String, Object?>),
+            issues: [
+              for (final i
+                  in (r['issues'] as List).cast<Map<String, Object?>>())
+                Issue(i['field'] as String, i['message'] as String),
+            ],
+          ),
+      ],
+      statements: [
+        for (final s in list('statements'))
+          CardStatement(
+            cardId: s['card'] as String,
+            date: _pd(s['date'] as String),
+            total: s['total'] as int,
+            dueDate: s['due'] == null ? null : _pd(s['due'] as String),
+          ),
+      ],
+      business: businessFromJson(
+        (j['business'] as Map?)?.cast<String, Object?>(),
+      ),
+      attachments: [for (final a in list('files')) attachmentFromJson(a)],
+      actuals: {
+        for (final a in list('actuals'))
+          a['account'] as String: ActualBalance(
+            a['account'] as String,
+            a['amount'] as int,
+            _pd(a['asOf'] as String),
+          ),
+      },
+    )
+    ..devices.addAll({
+      for (final e in ((j['devices'] as Map?) ?? const {}).entries)
+        e.key as String: (e.value as Map).cast<String, Object?>(),
+    });
 }

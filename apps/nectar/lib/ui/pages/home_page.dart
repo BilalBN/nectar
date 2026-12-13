@@ -178,6 +178,7 @@ class HomePage extends StatelessWidget {
                   groups: claims,
                   title: 'Claims',
                   period: 'All dates',
+                  state: state,
                 ),
               ),
       ),
@@ -704,6 +705,7 @@ class _DueSoon extends StatelessWidget {
       draft: draft,
       title: item.isCard ? 'Pay ${item.title}' : item.title,
       onSave: state.saveDraft,
+      attachNew: true,
     );
   }
 

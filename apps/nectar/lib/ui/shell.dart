@@ -62,7 +62,7 @@ class _ShellState extends State<Shell> {
     if (!s.lockEnabled) return false;
     // Close any open forms and dialogs, so nothing shows over the lock.
     Navigator.of(context).popUntil((r) => r.isFirst);
-    s.lockNow();
+    s.lockNow(byHand: true);
     return true;
   }
 
@@ -145,6 +145,7 @@ class _ShellState extends State<Shell> {
                                 state: s,
                                 draft: Draft(text: '', date: s.today),
                                 onSave: s.saveDraft,
+                                attachNew: true,
                               ),
                               icon: const Icon(Icons.add, size: 18),
                               label: const Text('Add entry'),
@@ -400,7 +401,7 @@ class _Sidebar extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 8),
               child: OutlinedButton.icon(
                 key: const Key('lockButton'),
-                onPressed: state.lockNow,
+                onPressed: () => state.lockNow(byHand: true),
                 icon: const Icon(Icons.lock_outline, size: 18),
                 label: const Text('Lock  ⌘L'),
                 style: OutlinedButton.styleFrom(

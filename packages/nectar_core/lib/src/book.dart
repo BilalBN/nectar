@@ -144,6 +144,9 @@ class NectarBook {
   /// the files themselves live in Google Drive and on devices).
   final List<Attachment> attachments;
 
+  /// Each syncing device, by id: its name and the Nectar version it runs.
+  final Map<String, Map<String, Object?>> devices = {};
+
   /// Companies offered for a new entry on [date]: a replaced name is hidden
   /// from its rename date on (old entries keep it).
   List<String> entitiesOn(DateTime date) => [
@@ -274,7 +277,7 @@ class NectarBook {
     if (issues.isNotEmpty) return (null, issues);
     return (
       Txn(
-        id: id ?? newId(),
+        id: id ?? d.id ?? newId(),
         date: dateOnly(d.date),
         type: d.type,
         amount: d.amount!,

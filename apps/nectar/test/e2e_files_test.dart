@@ -97,6 +97,9 @@ void main() {
         ).getFile(b.id)),
         isNull,
       );
+      // Each device tells the others its version.
+      expect(phone.book!.devices[mac.syncState!.deviceId]!['name'], 'Mac');
+      expect(phone.book!.devices[mac.syncState!.deviceId]!['version'], 'dev');
       await tmp.delete(recursive: true);
     },
     skip: skip,

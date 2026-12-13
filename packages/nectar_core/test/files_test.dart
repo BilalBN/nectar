@@ -110,4 +110,24 @@ void main() {
     );
     expect(ownerKeyFor('bpay', 'txn:t9'), 'txn:t9');
   });
+
+  test('devices tell each other their version; a draft keeps its id', () {
+    final book = NectarBook(startDate: DateTime.utc(2026, 10));
+    final here = SyncedBook(book, SyncState.fresh());
+    here.putDevice('mac', {'name': 'Mac', 'version': '0.8.2 (build 14)'});
+    final other = NectarBook(startDate: DateTime.utc(2026, 10));
+    SyncedBook(other, SyncState.fresh()).applyRemote(here.sync.outbox);
+    expect(other.devices['mac']!['version'], '0.8.2 (build 14)');
+    expect(bookFromJson(bookToJson(book)).devices['mac']!['name'], 'Mac');
+
+    book.accounts.add(Account(id: 'a', name: 'HDFC', kind: AccountKind.bank));
+    final d = Draft(text: '', date: DateTime.utc(2026, 12, 1))
+      ..amount = rupeesToPaise(100)
+      ..accountId = 'a'
+      ..category = 'Food and Dining'
+      ..id = 'fixed-id';
+    final (t, issues) = book.entryFromDraft(d);
+    expect(issues, isEmpty);
+    expect(t!.id, 'fixed-id');
+  });
 }

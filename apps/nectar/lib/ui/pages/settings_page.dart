@@ -251,9 +251,35 @@ class SettingsPage extends StatelessWidget {
         const SizedBox(height: 16),
         CompaniesPanel(state: state),
         const SizedBox(height: 16),
-        const Text(
-          'Nectar 0.3 · Mac and Android with encrypted sync, claims and statement checks. Coming next: business ledger (M3).',
-          style: TextStyle(fontSize: 12, color: NColors.muted),
+        Panel(
+          key: const Key('about'),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: [
+              const Icon(Icons.info_outline, color: NColors.accent),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nectar ${state.appVersion}',
+                      key: const Key('appVersion'),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      'This device: ${state.deviceName}. Tell Claude this '
+                      'number when something looks wrong.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: NColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

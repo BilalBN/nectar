@@ -579,11 +579,13 @@ class _DevicesDialogState extends State<_DevicesDialog> {
                   title: Text(
                     '${d['name']}${d['id'] == me ? ' (this one)' : ''}',
                   ),
-                  subtitle: d['last_seen'] == null
-                      ? null
-                      : Text(
-                          'Last seen ${shortDate(DateTime.fromMillisecondsSinceEpoch((d['last_seen'] as int) * 1000))}',
-                        ),
+                  subtitle: Text(
+                    [
+                      'Nectar ${widget.state.book?.devices[d['id']]?['version'] ?? 'older than 0.8.2'}',
+                      if (d['last_seen'] != null)
+                        'last seen ${shortDate(DateTime.fromMillisecondsSinceEpoch((d['last_seen'] as int) * 1000))}',
+                    ].join(' · '),
+                  ),
                   trailing: d['id'] == me
                       ? null
                       : TextButton(

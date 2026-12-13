@@ -9,6 +9,9 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
+import 'claim_bills.dart';
+
+import '../state/app_state.dart';
 import '../ui/format.dart';
 import '../ui/widgets.dart';
 
@@ -21,8 +24,15 @@ Future<Uint8List> buildClaimsPdf({
   required String title,
   required String period,
   required DateTime made,
+  List<ClaimBill> bills = const [],
 }) async {
   final doc = pw.Document(title: title, creator: 'Nectar');
+  // Which bills belong to each entry, for the table's "Bills" column.
+  final billNos = <String, List<int>>{};
+  for (final b in bills) {
+    billNos.putIfAbsent(b.entry.txn.id, () => []).add(b.no);
+  }
+  final withBills = bills.isNotEmpty;
   const green = PdfColor.fromInt(0xFF0B7A63);
   const muted = PdfColor.fromInt(0xFF5B616E);
   final grand = groups.fold<Paise>(0, (t, g) => t + g.outstanding);
@@ -75,7 +85,14 @@ Future<Uint8List> buildClaimsPdf({
           ),
           pw.SizedBox(height: 6),
           pw.TableHelper.fromTextArray(
-            headers: ['Date', 'Description', 'Company', 'Stage', 'Amount'],
+            headers: [
+              'Date',
+              'Description',
+              'Company',
+              'Stage',
+              'Amount',
+              if (withBills) 'Bills',
+            ],
             data: [
               for (final e in g.entries)
                 [
@@ -84,6 +101,8 @@ Future<Uint8List> buildClaimsPdf({
                   e.company,
                   e.txn.claim.label,
                   _rs(e.txn.amount),
+                  if (withBills)
+                    (billNos[e.txn.id] ?? const []).map((n) => '#$n').join(' '),
                 ],
             ],
             headerStyle: pw.TextStyle(
@@ -101,6 +120,7 @@ Future<Uint8List> buildClaimsPdf({
               2: const pw.FixedColumnWidth(60),
               3: const pw.FixedColumnWidth(52),
               4: const pw.FixedColumnWidth(72),
+              if (withBills) 5: const pw.FixedColumnWidth(40),
             },
           ),
           pw.SizedBox(height: 4),
@@ -115,6 +135,73 @@ Future<Uint8List> buildClaimsPdf({
       ],
     ),
   );
+  // The bills: each picture on its own page, captioned to match its line.
+  for (final b in bills) {
+    final caption =
+        'Bill #${b.no} · ${fullDate(b.entry.txn.date)} · '
+        '${b.entry.txn.description} · ${b.entry.company} · '
+        '${_rs(b.entry.txn.amount)}';
+    if (b.pages.isEmpty) continue;
+    for (final (i, page) in b.pages.indexed) {
+      doc.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(28),
+          build: (_) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                caption,
+                style: pw.TextStyle(
+                  fontSize: 10,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+              pw.Text(
+                b.pages.length > 1
+                    ? '${b.name} · page ${i + 1} of ${b.pages.length}'
+                    : b.name,
+                style: const pw.TextStyle(fontSize: 8, color: muted),
+              ),
+              pw.SizedBox(height: 8),
+              pw.Expanded(
+                child: pw.Center(
+                  child: pw.Image(pw.MemoryImage(page), fit: pw.BoxFit.contain),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+  }
+  // Bills that couldn't go in, and why.
+  final left = bills.where((b) => b.pages.isEmpty).toList();
+  if (left.isNotEmpty) {
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(36),
+        build: (_) => [
+          pw.Text(
+            'Bills not shown in this report',
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 8),
+          for (final b in left)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 6),
+              child: pw.Text(
+                '#${b.no}  ${b.name} (${fullDate(b.entry.txn.date)}, '
+                '${b.entry.txn.description}, ${_rs(b.entry.txn.amount)}): '
+                '${b.note ?? ''}',
+                style: const pw.TextStyle(fontSize: 10),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
   return doc.save();
 }
 
@@ -124,13 +211,31 @@ Future<void> exportClaimsPdf(
   required List<CompanyClaims> groups,
   required String title,
   required String period,
+  AppState? state,
 }) async {
   final made = DateTime.now();
+  final count = state == null
+      ? 0
+      : [
+          for (final g in groups)
+            for (final e in g.entries)
+              ...state.book!.filesFor('txn:${e.txn.id}'),
+        ].length;
+  var bills = const <ClaimBill>[];
+  if (count > 0) {
+    final pick = await _askBills(context, count);
+    if (pick == null || !context.mounted) return;
+    if (pick.include) {
+      showMessage(context, 'Adding $count ${count == 1 ? 'bill' : 'bills'}…');
+      bills = await billsFor(state!, groups, highQuality: pick.hq);
+    }
+  }
   final bytes = await buildClaimsPdf(
     groups: groups,
     title: title,
     period: period,
     made: made,
+    bills: bills,
   );
   final name =
       '${title.replaceAll(' ', '-')}-${made.year}-${made.month.toString().padLeft(2, '0')}-${made.day.toString().padLeft(2, '0')}.pdf';
@@ -151,5 +256,53 @@ Future<void> exportClaimsPdf(
   await f.writeAsBytes(bytes);
   await SharePlus.instance.share(
     ShareParams(files: [XFile(f.path, mimeType: 'application/pdf')]),
+  );
+}
+
+Future<({bool include, bool hq})?> _askBills(BuildContext context, int n) {
+  var include = true;
+  var hq = false;
+  return showDialog<({bool include, bool hq})>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('Claims PDF'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SwitchListTile(
+              key: const Key('includeBills'),
+              contentPadding: EdgeInsets.zero,
+              title: Text('Include the bills ($n)'),
+              subtitle: const Text('Each one on its own page, after the table'),
+              value: include,
+              onChanged: (v) => set(() => include = v),
+            ),
+            SwitchListTile(
+              key: const Key('billsHq'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('High quality photos'),
+              subtitle: const Text(
+                'Off: photos shrunk to about 300 KB each, still readable. '
+                'On: full size, a much bigger file.',
+              ),
+              value: hq,
+              onChanged: include ? (v) => set(() => hq = v) : null,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('makeClaimsPdf'),
+            onPressed: () => Navigator.of(c).pop((include: include, hq: hq)),
+            child: const Text('Make PDF'),
+          ),
+        ],
+      ),
+    ),
   );
 }

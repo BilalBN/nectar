@@ -229,6 +229,7 @@ class _StatementPageState extends State<StatementPage> {
         title: 'Add from statement',
         heard: f.line!.narration,
         saveLabel: 'Add entry',
+        attachNew: true,
         onSave: (d) async {
           final (t, issues) = s.book!.entryFromDraft(d);
           if (t == null) return issues;

@@ -142,6 +142,10 @@ class SyncedBook {
   void putReview(ReviewItem r) => _record('review:${r.id}', _reviewToJson(r));
   void deleteReview(String id) => _record('review:$id', null);
 
+  /// This device's name and Nectar version, so others can see it.
+  void putDevice(String id, Map<String, Object?> info) =>
+      _record('dev:$id', info);
+
   /// A file's record (not the file itself).
   void putFile(Attachment a) => _record('file:${a.id}', attachmentToJson(a));
   void deleteFile(String id) => _record('file:$id', null);
@@ -224,6 +228,9 @@ class SyncedBook {
     }
     for (final a in book.attachments) {
       put('file:${a.id}', attachmentToJson(a));
+    }
+    for (final e in book.devices.entries) {
+      put('dev:${e.key}', e.value);
     }
     if (!book.business.isEmpty || book.business.gstRegistered.isNotEmpty) {
       put('bmeta', bizMetaToJson(book.business));
@@ -342,6 +349,8 @@ class SyncedBook {
           (r) => r.id == id,
           data == null ? null : _reviewFromJson(id, data),
         );
+      case 'dev':
+        data == null ? b.devices.remove(id) : b.devices[id] = data;
       case 'file':
         upsert<Attachment>(
           b.attachments,

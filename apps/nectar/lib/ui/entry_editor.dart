@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../state/app_state.dart';
+import 'attachments.dart';
 import 'form_sheet.dart';
 import 'format.dart';
 import 'theme.dart';
@@ -21,7 +23,11 @@ class EntryEditor extends StatefulWidget {
     this.onDelete,
     this.saveLabel = 'Save entry',
     this.footer,
+    this.attachNew = false,
   });
+
+  /// A new entry: bills can be attached before it's saved.
+  final bool attachNew;
 
   /// Extra actions under the form (e.g. "This was for business").
   final Widget? footer;
@@ -47,8 +53,10 @@ class EntryEditor extends StatefulWidget {
     Future<void> Function()? onDelete,
     String saveLabel = 'Save entry',
     Widget? footer,
+    bool attachNew = false,
   }) {
     final editor = EntryEditor(
+      attachNew: attachNew,
       state: state,
       draft: draft,
       onSave: onSave,
@@ -92,6 +100,29 @@ class _EntryEditorState extends State<EntryEditor> {
   late final Set<String> check = d.toCheck.toSet();
   List<Issue> issues = const [];
   bool saving = false;
+  bool saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.attachNew) d.id ??= newId();
+  }
+
+  @override
+  void dispose() {
+    // Closed without saving: bills attached to it go too.
+    if (widget.attachNew && !saved && d.id != null) {
+      final s = widget.state;
+      if (s.book!.txns.every((t) => t.id != d.id)) {
+        for (final a in s.book!.filesFor('txn:${d.id}')) {
+          s.files.remove(a);
+        }
+      }
+    }
+    amount.dispose();
+    description.dispose();
+    super.dispose();
+  }
 
   /// Typed or spoken and fully understood: one line to check, not a form.
   late bool full =
@@ -102,18 +133,26 @@ class _EntryEditorState extends State<EntryEditor> {
 
   NectarBook get book => widget.state.book!;
 
-  @override
-  void dispose() {
-    amount.dispose();
-    description.dispose();
-    super.dispose();
-  }
-
   void touch(String field, VoidCallback change) => setState(() {
     change();
     check.remove(field);
     issues = issues.where((i) => i.field != field).toList();
   });
+
+  /// Phone: take a photo of the bill, attach it, and save.
+  Future<void> snapAndSave() async {
+    final shot = await ImagePicker().pickImage(
+      source: ImageSource.camera,
+      requestFullMetadata: false,
+    );
+    if (shot == null || !mounted) return;
+    await widget.state.files.add(
+      'txn:${d.id}',
+      shot.name,
+      await shot.readAsBytes(),
+    );
+    await save();
+  }
 
   Future<void> save() async {
     if (saving) return;
@@ -127,7 +166,10 @@ class _EntryEditorState extends State<EntryEditor> {
       saving = false;
       issues = result;
     });
-    if (result.isEmpty) Navigator.of(context).pop(true);
+    if (result.isEmpty) {
+      saved = true;
+      Navigator.of(context).pop(true);
+    }
   }
 
   @override
@@ -389,6 +431,18 @@ class _EntryEditorState extends State<EntryEditor> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
             child: Align(alignment: Alignment.centerLeft, child: widget.footer),
           ),
+        if (widget.attachNew)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FilesStrip(
+                key: const Key('newEntryFiles'),
+                state: widget.state,
+                owner: 'txn:${d.id}',
+              ),
+            ),
+          ),
         const Divider(),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
@@ -432,8 +486,16 @@ class _EntryEditorState extends State<EntryEditor> {
                   child: const Text('Cancel'),
                 ),
                 const SizedBox(width: 10),
-              ] else
+              ] else ...[
+                if (widget.attachNew)
+                  IconButton(
+                    key: const Key('snapAndSaveFull'),
+                    tooltip: 'Photo of the bill, then save',
+                    onPressed: saving ? null : snapAndSave,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                  ),
                 const SizedBox(width: 8),
+              ],
               // On a phone the save button fills the width, thumb-sized.
               Expanded(
                 flex: phone ? 1 : 0,
@@ -622,6 +684,11 @@ class _EntryEditorState extends State<EntryEditor> {
                 style: const TextStyle(color: NColors.warn, fontSize: 13),
               ),
             ),
+          if (widget.attachNew &&
+              widget.state.book!.filesFor('txn:${d.id}').isNotEmpty) ...[
+            const SizedBox(height: 12),
+            FilesStrip(state: widget.state, owner: 'txn:${d.id}'),
+          ],
           const SizedBox(height: 18),
           Row(
             children: [
@@ -630,6 +697,13 @@ class _EntryEditorState extends State<EntryEditor> {
                 onPressed: () => setState(() => full = true),
                 child: const Text('More details'),
               ),
+              if (widget.attachNew && phone)
+                IconButton(
+                  key: const Key('snapAndSave'),
+                  tooltip: 'Photo of the bill, then save',
+                  onPressed: saving ? null : snapAndSave,
+                  icon: const Icon(Icons.photo_camera_outlined),
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Align(

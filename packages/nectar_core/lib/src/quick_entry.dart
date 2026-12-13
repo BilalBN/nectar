@@ -23,6 +23,10 @@ class Draft {
   String? partyId;
   String? recurringId;
 
+  /// The id the entry will get, chosen early so a bill can be attached
+  /// before it's saved. Null: one is picked on save.
+  String? id;
+
   /// A person named in the sentence. It only becomes [partyId] when money
   /// is owed (lent, borrowed...) or the expense was paid for them.
   String? mentionedPartyId;

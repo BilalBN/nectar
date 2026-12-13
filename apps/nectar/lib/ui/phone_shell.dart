@@ -66,6 +66,7 @@ class _PhoneShellState extends State<PhoneShell> {
       draft: draft,
       heard: sentence,
       onSave: s.saveDraft,
+      attachNew: true,
     );
     if (!mounted) return;
     if (saved == true) {
@@ -353,7 +354,7 @@ class _MoreMenu extends StatelessWidget {
                       color: NColors.muted,
                     ),
                     title: const Text('Lock now'),
-                    onTap: state.lockNow,
+                    onTap: () => state.lockNow(byHand: true),
                   ),
               ],
             ),

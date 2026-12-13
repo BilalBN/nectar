@@ -48,6 +48,7 @@ class _QuickAddBarState extends State<QuickAddBar> {
       // Saving rebuilds the reader from the full history, so the next
       // sentence already learns from this one.
       onSave: state.saveDraft,
+      attachNew: true,
     );
     if (!mounted) return;
     if (saved == true) {

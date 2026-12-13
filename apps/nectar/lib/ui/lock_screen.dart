@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../platform/device.dart';
@@ -19,7 +20,11 @@ class _LockScreenState extends State<LockScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    // Opening the app, or coming back after it locked itself: you're here
+    // to get in, so ask right away. Locked with ⌘L: wait for Unlock.
+    if (!widget.state.lockedByHand) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    }
   }
 
   Future<void> _unlock() async {
@@ -52,11 +57,27 @@ class _LockScreenState extends State<LockScreen> {
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 20),
-          FilledButton(
-            key: const Key('unlock'),
-            onPressed: asking ? null : _unlock,
-            child: const Text('Unlock'),
+          CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.enter): _unlock,
+              const SingleActivator(LogicalKeyboardKey.space): _unlock,
+            },
+            child: Focus(
+              autofocus: true,
+              child: FilledButton(
+                key: const Key('unlock'),
+                onPressed: asking ? null : _unlock,
+                child: const Text('Unlock'),
+              ),
+            ),
           ),
+          if (widget.state.lockedByHand) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Press Enter or click Unlock',
+              style: TextStyle(fontSize: 12, color: NColors.muted),
+            ),
+          ],
         ],
       ),
     ),
