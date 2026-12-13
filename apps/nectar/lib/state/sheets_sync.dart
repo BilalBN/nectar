@@ -163,33 +163,27 @@ class SheetsSync extends ChangeNotifier {
     super.dispose();
   }
 
+  /// The longest a whole sync may take. Each call to Google has its own
+  /// limit too; this is the backstop, so "Syncing" can never stick.
+  static Duration runLimit = const Duration(minutes: 10);
+  int _generation = 0;
+
   /// Syncs both sheets. Changes from the sheets wait in [incoming].
   Future<void> syncNow() async {
     if (running || app.book == null) return;
     running = true;
     error = null;
     notifyListeners();
-    final found = <Incoming>[];
-    final parts = <String>[];
+    final gen = ++_generation;
     try {
-      for (final b in SheetBook.values) {
-        final sid = id(b);
-        if (sid == null) continue;
-        final run = await syncSheet(_service(b, sid), _adapters(b), _states(b));
-        await _setStates(b, run.states);
-        found.addAll([for (final c in run.incoming) Incoming(b, c)]);
-        final n = run.written + run.added + run.removed;
-        parts.add(
-          '${b == SheetBook.personal ? 'Personal' : 'Tracker'}: '
-          '${n == 0 ? 'up to date' : '$n ${n == 1 ? 'change' : 'changes'} sent'}',
-        );
+      await _run(gen).timeout(runLimit);
+    } on TimeoutException {
+      if (gen == _generation) {
+        _auth?.close();
+        error =
+            'Sync with Google Sheets took too long and was stopped. Nectar '
+            'tries again in a few minutes.';
       }
-      incoming = found;
-      await _save({
-        ..._cfg,
-        'lastRun': DateTime.now().toUtc().toIso8601String(),
-        'lastResult': parts.join(' · '),
-      });
     } on SheetsError catch (e) {
       error = e.message;
     } on FormatException catch (e) {
@@ -197,9 +191,38 @@ class SheetsSync extends ChangeNotifier {
     } catch (e) {
       error = 'Sync with Google Sheets failed: $e';
     } finally {
-      running = false;
-      notifyListeners();
+      if (gen == _generation) {
+        // A run that was stopped can't finish later and overwrite a newer one.
+        _generation++;
+        running = false;
+        notifyListeners();
+      }
     }
+  }
+
+  Future<void> _run(int gen) async {
+    final found = <Incoming>[];
+    final parts = <String>[];
+    for (final b in SheetBook.values) {
+      final sid = id(b);
+      if (sid == null) continue;
+      final run = await syncSheet(_service(b, sid), _adapters(b), _states(b));
+      if (gen != _generation) return;
+      await _setStates(b, run.states);
+      found.addAll([for (final c in run.incoming) Incoming(b, c)]);
+      final n = run.written + run.added + run.removed;
+      parts.add(
+        '${b == SheetBook.personal ? 'Personal' : 'Tracker'}: '
+        '${n == 0 ? 'up to date' : '$n ${n == 1 ? 'change' : 'changes'} sent'}',
+      );
+    }
+    if (gen != _generation) return;
+    incoming = found;
+    await _save({
+      ..._cfg,
+      'lastRun': DateTime.now().toUtc().toIso8601String(),
+      'lastResult': parts.join(' · '),
+    });
   }
 
   Future<void> _resolved(Incoming i) async {

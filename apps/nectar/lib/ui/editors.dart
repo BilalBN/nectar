@@ -116,6 +116,7 @@ class _AccountEditorState extends State<_AccountEditor> {
   Widget build(BuildContext context) {
     final start = fullDate(widget.state.book!.startDate);
     return FormSheet(
+      onSubmit: save,
       title: a == null ? 'Add account or card' : 'Edit ${a!.name}',
       subtitle: a == null
           ? null
@@ -276,6 +277,7 @@ class _PartyEditorState extends State<_PartyEditor> {
     final s = widget.state;
     final start = fullDate(s.book!.startDate);
     return FormSheet(
+      onSubmit: save,
       title: p == null ? 'Add to Dues' : 'Edit ${p!.name}',
       subtitle: p == null
           ? 'A person or company you lend to, borrow from or claim from.'

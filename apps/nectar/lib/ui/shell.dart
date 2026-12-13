@@ -34,9 +34,36 @@ class _ShellState extends State<Shell> {
   final quickFocus = FocusNode();
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     quickFocus.dispose();
     super.dispose();
+  }
+
+  /// ⌘L locks from anywhere: with a form or a dialog open, with focus in
+  /// a field, or with nothing focused at all (when the Mac used to beep).
+  bool _onKey(KeyEvent e) {
+    final k = HardwareKeyboard.instance;
+    if (e is! KeyDownEvent ||
+        e.logicalKey != LogicalKeyboardKey.keyL ||
+        !k.isMetaPressed ||
+        k.isControlPressed ||
+        k.isAltPressed ||
+        k.isShiftPressed) {
+      return false;
+    }
+    final s = widget.state;
+    if (!s.lockEnabled) return false;
+    // Close any open forms and dialogs, so nothing shows over the lock.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    s.lockNow();
+    return true;
   }
 
   @override
@@ -54,10 +81,6 @@ class _ShellState extends State<Shell> {
             showGlobalSearch(context, s),
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
             showGlobalSearch(context, s),
-        // Lock right away, like ⌘L in a password manager.
-        const SingleActivator(LogicalKeyboardKey.keyL, meta: true): () {
-          if (s.lockEnabled) s.lockNow();
-        },
       },
       // Something inside must hold focus for the shortcuts to fire, even
       // before you click anywhere.

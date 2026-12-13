@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 // Talking to Google Sheets with a service account: a Google identity that
 // belongs to you, which can edit only the sheets you share with it.
 import 'dart:convert';
@@ -39,20 +41,33 @@ class SheetsError implements Exception {
 /// Signs in once with the key; the client refreshes its own tokens.
 class GoogleSheetsAuth {
   GoogleSheetsAuth(this.keyJson);
+
+  /// Tests: a ready client instead of signing in with a key.
+  GoogleSheetsAuth.withClient(http.Client c) : keyJson = '', _given = c;
+
   final String keyJson;
+  http.Client? _given;
   AutoRefreshingAuthClient? _client;
 
   Future<http.Client> client() async {
+    if (_given != null) return _given!;
     try {
       return _client ??= await clientViaServiceAccount(
         ServiceAccountCredentials.fromJson(keyJson),
         const [_scope],
+      ).timeout(GoogleSheets.callTimeout);
+    } on TimeoutException {
+      throw SheetsError(
+        'Google didn\'t answer the sign-in. Nectar tries again in a few '
+        'minutes.',
       );
     } catch (e) {
       throw SheetsError('Google didn\'t accept the key: $e');
     }
   }
 
+  /// Drops the connection, so the next call starts a fresh one (after a
+  /// call hangs, e.g. when the Mac slept or changed Wi-Fi mid-request).
   void close() {
     _client?.close();
     _client = null;
@@ -67,6 +82,11 @@ class GoogleSheets implements SheetsService {
   /// Tab name -> sheet id, from the last read.
   final Map<String, int> _ids = {};
 
+  /// How long one call to Google may take before it's given up. Without
+  /// this, a connection that silently died (the Mac slept, Wi-Fi changed)
+  /// waits forever and Sync stays "loading".
+  static Duration callTimeout = const Duration(seconds: 90);
+
   Future<Map<String, Object?>> _call(
     String method,
     String path, {
@@ -80,14 +100,28 @@ class GoogleSheets implements SheetsService {
       ),
     );
     final http.Response r;
-    if (method == 'GET') {
-      r = await c.get(uri);
-    } else {
-      r = await c.post(
-        uri,
-        headers: {'content-type': 'application/json'},
-        body: jsonEncode(body ?? const {}),
+    try {
+      r =
+          await (method == 'GET'
+                  ? c.get(uri)
+                  : c.post(
+                      uri,
+                      headers: {'content-type': 'application/json'},
+                      body: jsonEncode(body ?? const {}),
+                    ))
+              .timeout(callTimeout);
+    } on TimeoutException {
+      auth.close();
+      throw SheetsError(
+        'Google Sheets didn\'t answer in time. Nectar tries again in a few '
+        'minutes, or press Sync now.',
       );
+    } on SocketException {
+      auth.close();
+      throw SheetsError('No internet. Nectar tries again in a few minutes.');
+    } on http.ClientException catch (e) {
+      auth.close();
+      throw SheetsError('Couldn\'t reach Google Sheets (${e.message}).');
     }
     if (r.statusCode == 403 || r.statusCode == 404) {
       throw SheetsError(

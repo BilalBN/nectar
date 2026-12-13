@@ -98,6 +98,7 @@ class _ReleaseState extends State<_Release> {
           p,
     ];
     return FormSheet(
+      onSubmit: () => company == null ? null : save(),
       title: 'Money from ${company ?? 'a billing partner'}',
       fields: [
         Text(

@@ -332,6 +332,7 @@ class _ProjectEditorState extends State<_ProjectEditor> {
       ?company,
     };
     return FormSheet(
+      onSubmit: save,
       title: p == null ? 'New project' : 'Edit ${p!.code}',
       fields: [
         _error(error),
@@ -507,6 +508,7 @@ class _VendorEditorState extends State<_VendorEditor> {
 
   @override
   Widget build(BuildContext context) => FormSheet(
+    onSubmit: save,
     title: v == null ? 'New vendor' : 'Edit ${v!.name}',
     fields: [
       _error(error),
@@ -689,6 +691,7 @@ class _LineEditorState extends State<_LineEditor> {
     final preview = _build();
     void changed(_) => setState(() {});
     return FormSheet(
+      onSubmit: save,
       title: l == null ? 'New cost line' : 'Edit cost line',
       subtitle: widget.state.bizBook.project(widget.projectId)?.code,
       fields: [
@@ -890,6 +893,7 @@ class _AccountEditorState extends State<_AccountEditor> {
     final s = widget.state;
     final companies = {...s.bizCompanies, ...s.book!.entities, ?usedFor};
     return FormSheet(
+      onSubmit: save,
       title: a == null ? 'New business account' : 'Edit ${a!.name}',
       fields: [
         _error(error),
@@ -1045,6 +1049,7 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
     final b = widget.state.bizBook;
     final x = _build();
     return FormSheet(
+      onSubmit: save,
       title: r == null
           ? 'Money in from a client'
           : _tagging(widget.state, r?.id)
@@ -1324,6 +1329,7 @@ class _PaymentEditorState extends State<_PaymentEditor> {
     final x = _build();
     final lf = line == null ? null : widget.state.biz.lines[line!.id];
     return FormSheet(
+      onSubmit: save,
       title: p == null
           ? 'Pay a vendor'
           : tagging
@@ -1598,6 +1604,7 @@ class _TransferEditorState extends State<_TransferEditor> {
   Widget build(BuildContext context) {
     final b = widget.state.bizBook;
     return FormSheet(
+      onSubmit: save,
       title: t == null ? 'Move money between accounts' : 'Edit transfer',
       fields: [
         _error(error),
@@ -1714,6 +1721,7 @@ class _ExpenseEditorState extends State<_ExpenseEditor> {
     final b = widget.state.bizBook;
     final cats = {...b.expenseCategories, ?category};
     return FormSheet(
+      onSubmit: save,
       title: e == null
           ? 'Project expense'
           : _tagging(widget.state, e?.id)
@@ -1873,6 +1881,7 @@ class _DocEditorState extends State<_DocEditor> {
 
   @override
   Widget build(BuildContext context) => FormSheet(
+    onSubmit: save,
     title: d == null ? 'Track a document' : 'Edit document',
     subtitle:
         'Quote, PO, PI or invoice made outside Nectar: keep its number '

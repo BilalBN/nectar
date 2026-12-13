@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,6 +49,7 @@ class FormSheet extends StatelessWidget {
     required this.fields,
     required this.actions,
     this.subtitle,
+    this.onSubmit,
   });
 
   final String title;
@@ -54,8 +57,17 @@ class FormSheet extends StatelessWidget {
   final List<Widget> fields;
   final List<Widget> actions;
 
+  /// What Enter does (usually Save). Null: Enter does nothing special.
+  final FutureOr<void> Function()? onSubmit;
+
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final body = _body(context);
+    if (onSubmit == null) return body;
+    return EnterSubmits(onSubmit: onSubmit!, child: body);
+  }
+
+  Widget _body(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -191,5 +203,62 @@ class LabeledPicker<T> extends StatelessWidget {
         if (v != null || null is T) onChanged(v as T);
       },
     ),
+  );
+}
+
+/// Enter (or ⌘Enter) runs [onSubmit] once: pressing it again while it's
+/// still saving does nothing, so nothing is saved twice.
+class EnterSubmits extends StatefulWidget {
+  const EnterSubmits({super.key, required this.onSubmit, required this.child});
+  final FutureOr<void> Function() onSubmit;
+  final Widget child;
+
+  @override
+  State<EnterSubmits> createState() => _EnterSubmitsState();
+}
+
+class _EnterSubmitsState extends State<EnterSubmits> {
+  bool busy = false;
+  final node = FocusNode(debugLabel: 'EnterSubmits');
+
+  @override
+  void initState() {
+    super.initState();
+    // If no field took the cursor, hold the keys here so Enter works
+    // straight away. (Never takes focus from a field that has it.)
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final f = FocusManager.instance.primaryFocus;
+        if (mounted && (f == null || f is FocusScopeNode)) {
+          node.requestFocus();
+        }
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    node.dispose();
+    super.dispose();
+  }
+
+  Future<void> submit() async {
+    if (busy) return;
+    busy = true;
+    try {
+      await widget.onSubmit();
+    } finally {
+      busy = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.enter): submit,
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): submit,
+      const SingleActivator(LogicalKeyboardKey.enter, meta: true): submit,
+    },
+    child: Focus(focusNode: node, child: widget.child),
   );
 }

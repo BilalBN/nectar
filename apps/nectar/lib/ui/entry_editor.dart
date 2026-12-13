@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
@@ -115,6 +116,7 @@ class _EntryEditorState extends State<EntryEditor> {
   });
 
   Future<void> save() async {
+    if (saving) return;
     final v = evaluateArithmetic(amount.text);
     d.amount = v == null ? null : rupeesToPaise(v);
     d.description = description.text.trim();
@@ -143,7 +145,31 @@ class _EntryEditorState extends State<EntryEditor> {
         normalizeName(d.entity!) != 'personal';
 
     final phone = MediaQuery.sizeOf(context).width < 720;
-    if (!full) return _quickConfirm(phone);
+    // Enter saves, from a field or with nothing focused (⌘Enter too).
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter): save,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): save,
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): save,
+      },
+      child: Focus(
+        // Holds the keys when no field is focused; never takes the cursor
+        // from the amount field.
+        autofocus: !full || d.amount != null,
+        child: full
+            ? _form(phone, showCategory, showEntity, showParty, showClaim)
+            : _quickConfirm(phone),
+      ),
+    );
+  }
+
+  Widget _form(
+    bool phone,
+    bool showCategory,
+    bool showEntity,
+    bool showParty,
+    bool showClaim,
+  ) {
     return Column(
       mainAxisSize: phone ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,6 +247,7 @@ class _EntryEditorState extends State<EntryEditor> {
                             hint: 'e.g. 21600 or 240+390',
                           ),
                           onChanged: (_) => touch('amount', () {}),
+                          onSubmitted: (_) => save(),
                         ),
                       ),
                     ),
@@ -249,6 +276,7 @@ class _EntryEditorState extends State<EntryEditor> {
                   key: const Key('description'),
                   controller: description,
                   decoration: _deco('Description', 'description'),
+                  onSubmitted: (_) => save(),
                 ),
                 if (showCategory) ...[
                   const SizedBox(height: 12),
