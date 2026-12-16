@@ -84,11 +84,11 @@ class _AccountsPageState extends State<AccountsPage> {
             fillColor: NColors.surface,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: NColors.border),
+              borderSide: BorderSide(color: NColors.border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: NColors.border),
+              borderSide: BorderSide(color: NColors.border),
             ),
           ),
         ),
@@ -106,7 +106,7 @@ class _AccountsPageState extends State<AccountsPage> {
           _group(context, 'Archived', archived),
         ],
         const SizedBox(height: 12),
-        const Text(
+        Text(
           'Tip: type the balance your bank app shows to check Nectar against it.',
           style: TextStyle(fontSize: 12, color: NColors.muted),
         ),
@@ -135,7 +135,7 @@ class _AccountsPageState extends State<AccountsPage> {
                   horizontal: 16,
                   vertical: 10,
                 ),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: NColors.rule)),
                 ),
                 child: Row(
@@ -174,7 +174,7 @@ class _AccountsPageState extends State<AccountsPage> {
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: NColors.muted,
                             ),

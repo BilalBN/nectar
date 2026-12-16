@@ -54,6 +54,7 @@ void main() {
     state.go(Section.settings);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('sheetsReview')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sheetsReview')));
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Use the sheet'));

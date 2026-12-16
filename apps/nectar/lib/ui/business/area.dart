@@ -37,7 +37,7 @@ class ModeSwitch extends StatelessWidget {
               style: DefaultTextStyle.of(context).style.copyWith(
                 fontSize: 13,
                 fontWeight: on ? FontWeight.w600 : FontWeight.w400,
-                color: on ? Colors.white : NColors.muted,
+                color: on ? NColors.onAccent : NColors.muted,
               ),
               child: Text(text),
             ),
@@ -177,7 +177,7 @@ class _BizQuickAddState extends State<BizQuickAdd> {
     textInputAction: TextInputAction.go,
     decoration: InputDecoration(
       hintText: 'Paid Mahesh 10k for IBM from HDFC',
-      prefixIcon: const Icon(Icons.work_outline, size: 20, color: NColors.biz),
+      prefixIcon: Icon(Icons.work_outline, size: 20, color: NColors.biz),
       suffixIcon: IconButton(
         tooltip: 'Open the form',
         icon: const Icon(Icons.keyboard_return, size: 20),
@@ -188,15 +188,15 @@ class _BizQuickAddState extends State<BizQuickAdd> {
       fillColor: NColors.surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: NColors.border),
+        borderSide: BorderSide(color: NColors.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: Color(0xFFC9D3EC)),
+        borderSide: BorderSide(color: NColors.bizBorder),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(10),
-        borderSide: const BorderSide(color: NColors.biz, width: 1.5),
+        borderSide: BorderSide(color: NColors.biz, width: 1.5),
       ),
     ),
   );
@@ -302,7 +302,7 @@ class _PhoneBizShellState extends State<PhoneBizShell> {
             Expanded(child: page),
             Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: NColors.ground,
                 border: Border(top: BorderSide(color: NColors.border)),
               ),
@@ -379,7 +379,7 @@ class _BizMore extends StatelessWidget {
         color: NColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          side: const BorderSide(color: NColors.border),
+          side: BorderSide(color: NColors.border),
         ),
         child: Column(
           children: [
@@ -402,10 +402,7 @@ class _BizMore extends StatelessWidget {
                 onTap: () => onPick(p),
               ),
             ListTile(
-              leading: const Icon(
-                Icons.settings_outlined,
-                color: NColors.muted,
-              ),
+              leading: Icon(Icons.settings_outlined, color: NColors.muted),
               title: const Text('Settings'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () async {

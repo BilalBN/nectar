@@ -54,7 +54,7 @@ class TxnRow extends StatelessWidget {
                   width: 58,
                   child: Text(
                     shortDate(t.date),
-                    style: const TextStyle(fontSize: 13, color: NColors.muted),
+                    style: TextStyle(fontSize: 13, color: NColors.muted),
                   ),
                 ),
               Expanded(
@@ -76,7 +76,7 @@ class TxnRow extends StatelessWidget {
                         if (book.attachments.any(
                           (a) => a.owner == 'txn:${t.id}',
                         ))
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(left: 4),
                             child: Icon(
                               Icons.attach_file,
@@ -91,10 +91,7 @@ class TxnRow extends StatelessWidget {
                       '$dateText$detail',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
                     ),
                   ],
                 ),
@@ -115,7 +112,7 @@ class TxnRow extends StatelessWidget {
                   child: Chip2.entity(t.entity),
                 ),
               if (t.business != null)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(right: 8),
                   child: Chip2(
                     'Business',

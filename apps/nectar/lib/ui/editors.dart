@@ -187,7 +187,7 @@ class _AccountEditorState extends State<_AccountEditor> {
           ),
         ],
         if (error != null)
-          Text(error!, style: const TextStyle(color: NColors.danger)),
+          Text(error!, style: TextStyle(color: NColors.danger)),
       ],
       actions: [
         if (a != null)
@@ -316,7 +316,7 @@ class _PartyEditorState extends State<_PartyEditor> {
         ),
         LabeledField(label: 'Notes (optional)', controller: notes),
         if (error != null)
-          Text(error!, style: const TextStyle(color: NColors.danger)),
+          Text(error!, style: TextStyle(color: NColors.danger)),
       ],
       actions: [
         if (p != null)

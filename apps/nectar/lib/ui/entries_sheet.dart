@@ -82,7 +82,7 @@ class _EntriesSheetState extends State<_EntriesSheet> {
           widget.subtitle ?? '${txns.length} entries · ${moneyExact(total)}',
       fields: [
         if (txns.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(16),
             child: Text(
               'Nothing here.',

@@ -84,7 +84,7 @@ Widget _error(String? e) => e == null
     ? const SizedBox.shrink()
     : Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text(e, style: const TextStyle(color: NColors.danger)),
+        child: Text(e, style: TextStyle(color: NColors.danger)),
       );
 
 List<Widget> _actions(
@@ -153,7 +153,7 @@ class LedgerNote extends StatelessWidget {
           state.book!.account(l)?.name ?? l,
     ];
     if (names.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.only(bottom: 8),
         child: Text(
           'Kept on the business side only (not one of your accounts).',
@@ -166,13 +166,13 @@ class LedgerNote extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          const Icon(Icons.link, size: 16, color: NColors.muted),
+          Icon(Icons.link, size: 16, color: NColors.muted),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               'Saved once, in your ledger (${names.join(', ')}), '
               'tagged as business.',
-              style: const TextStyle(color: NColors.muted, fontSize: 12),
+              style: TextStyle(color: NColors.muted, fontSize: 12),
             ),
           ),
         ],
@@ -1966,7 +1966,7 @@ class TaxFold extends StatelessWidget {
         title: const Text('Tax details', style: TextStyle(fontSize: 13)),
         subtitle: Text(
           summary,
-          style: const TextStyle(fontSize: 12, color: NColors.muted),
+          style: TextStyle(fontSize: 12, color: NColors.muted),
         ),
         children: children,
       ),

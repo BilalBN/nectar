@@ -429,7 +429,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
             child: Text(
               'Client pays = (price + billable expenses) + '
               '${pct(project.clientGstPct)} GST - ${pct(project.tdsPct)} TDS.',
-              style: const TextStyle(fontSize: 12, color: NColors.muted),
+              style: TextStyle(fontSize: 12, color: NColors.muted),
             ),
           ),
       ],
@@ -468,7 +468,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
             padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
             child: Row(
               children: [
-                const Icon(Icons.sell_outlined, size: 18, color: NColors.biz),
+                Icon(Icons.sell_outlined, size: 18, color: NColors.biz),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -512,7 +512,7 @@ class _ProjectDetailState extends State<ProjectDetail> {
                 child: Text(
                   '$settle tracker ${settle == 1 ? 'record matches' : 'records match'} '
                   'entries in your bank. Settle them so each payment is kept once.',
-                  style: const TextStyle(color: NColors.warn),
+                  style: TextStyle(color: NColors.warn),
                 ),
               ),
               TextButton(
@@ -534,7 +534,7 @@ class _StageStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (stage == ProjectStage.cancelled) {
-      return const Align(
+      return Align(
         alignment: Alignment.centerLeft,
         child: Chip2.quiet('Cancelled'),
       );
@@ -577,11 +577,7 @@ class _StageStrip extends StatelessWidget {
                         ),
                       ),
                       child: i < at
-                          ? const Icon(
-                              Icons.check,
-                              size: 14,
-                              color: Colors.white,
-                            )
+                          ? Icon(Icons.check, size: 14, color: NColors.onAccent)
                           : null,
                     ),
                     line(i < at, i < n - 1),
@@ -743,14 +739,14 @@ class _NextStep extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.arrow_forward, size: 18, color: NColors.accent),
+              Icon(Icons.arrow_forward, size: 18, color: NColors.accent),
               const SizedBox(width: 8),
               Flexible(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
                   child: Text(
                     text,
-                    style: const TextStyle(color: NColors.accentDark),
+                    style: TextStyle(color: NColors.accentDark),
                   ),
                 ),
               ),
@@ -871,7 +867,7 @@ Widget _event(
             width: 54,
             child: Text(
               date.year == 1900 ? '' : shortDate(date),
-              style: const TextStyle(fontSize: 12, color: NColors.muted),
+              style: TextStyle(fontSize: 12, color: NColors.muted),
             ),
           ),
           Icon(icon, size: 16, color: color),
@@ -892,18 +888,11 @@ Widget _event(
                     ),
                     if (files > 0) ...[
                       const SizedBox(width: 4),
-                      const Icon(
-                        Icons.attach_file,
-                        size: 14,
-                        color: NColors.muted,
-                      ),
+                      Icon(Icons.attach_file, size: 14, color: NColors.muted),
                       if (files > 1)
                         Text(
                           '$files',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: NColors.muted,
-                          ),
+                          style: TextStyle(fontSize: 11, color: NColors.muted),
                         ),
                     ],
                   ],
@@ -916,7 +905,7 @@ Widget _event(
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                    style: TextStyle(fontSize: 12, color: NColors.muted),
                   ),
               ],
             ),
@@ -989,7 +978,7 @@ class _LineRow extends StatelessWidget {
                     '$vendor · cost ${money(line.cost)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                    style: TextStyle(fontSize: 12, color: NColors.muted),
                   ),
                 ),
               ],
@@ -1018,10 +1007,7 @@ class _LineRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.right,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
                     ),
                   ),
                 ],

@@ -97,7 +97,7 @@ class BizTable extends StatelessWidget {
                       : Alignment.centerLeft,
                   child: DefaultTextStyle.merge(
                     style: head
-                        ? const TextStyle(
+                        ? TextStyle(
                             fontSize: 12,
                             color: NColors.muted,
                             fontWeight: FontWeight.w600,
@@ -121,8 +121,7 @@ class BizTable extends StatelessWidget {
         const Divider(height: 1),
         for (var i = 0; i < rows.length; i++) ...[
           row(rows[i], tap: onTap == null ? null : () => onTap!(i)),
-          if (i < rows.length - 1)
-            const Divider(height: 1, color: NColors.rule),
+          if (i < rows.length - 1) Divider(height: 1, color: NColors.rule),
         ],
         if (total != null) ...[
           const Divider(height: 1),

@@ -485,10 +485,7 @@ class _Profit extends StatelessWidget {
     children: [
       MoneyText(value, bold: true),
       if (value != 0)
-        Text(
-          pct(pctOf),
-          style: const TextStyle(fontSize: 11, color: NColors.muted),
-        ),
+        Text(pct(pctOf), style: TextStyle(fontSize: 11, color: NColors.muted)),
     ],
   );
 }
@@ -801,10 +798,7 @@ Widget _subRow(String date, String what, Paise v) => Padding(
     children: [
       SizedBox(
         width: 52,
-        child: Text(
-          date,
-          style: const TextStyle(fontSize: 12, color: NColors.muted),
-        ),
+        child: Text(date, style: TextStyle(fontSize: 12, color: NColors.muted)),
       ),
       Expanded(
         child: Text(
@@ -953,7 +947,7 @@ class _VendorMonth extends StatelessWidget {
         if (done)
           const Chip2.good('Deposited')
         else if (late)
-          const Chip2('Overdue', fg: NColors.danger, bg: Color(0xFFFDECEA)),
+          Chip2('Overdue', fg: NColors.danger, bg: NColors.dangerTint),
       ],
       amount: due.amount,
       action: TextButton(

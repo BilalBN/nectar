@@ -100,14 +100,14 @@ Future<void> showBackupSave(BuildContext context, AppState s) async {
                   onSubmitted: (_) => busy ? null : save(),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Keep the password somewhere safe. Without it the file '
                   'can\'t be opened, not even by Nectar.',
                   style: TextStyle(fontSize: 12, color: NColors.warn),
                 ),
                 if (error != null) ...[
                   const SizedBox(height: 8),
-                  Text(error!, style: const TextStyle(color: NColors.danger)),
+                  Text(error!, style: TextStyle(color: NColors.danger)),
                 ],
               ],
             ),
@@ -183,7 +183,7 @@ Future<void> showRestore(BuildContext context, AppState s) async {
               'Everything in Nectar now (${s.book!.txns.length} entries) is '
               'replaced by this backup, here and on your other devices once '
               'they sync.',
-              style: const TextStyle(color: NColors.warn),
+              style: TextStyle(color: NColors.warn),
             ),
           ],
         ),
@@ -254,7 +254,7 @@ Future<BackupContents?> _askPassword(
                 ),
                 if (error != null) ...[
                   const SizedBox(height: 8),
-                  Text(error!, style: const TextStyle(color: NColors.danger)),
+                  Text(error!, style: TextStyle(color: NColors.danger)),
                 ],
               ],
             ),

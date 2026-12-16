@@ -176,7 +176,7 @@ class _PhoneShellState extends State<PhoneShell> {
             if (showBar)
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: NColors.surface,
                   border: Border(top: BorderSide(color: NColors.border)),
                 ),
@@ -230,7 +230,7 @@ class _PhoneShellState extends State<PhoneShell> {
                         onPressed: () => typed.text.trim().isNotEmpty
                             ? _add(text: typed.text)
                             : _addMenu(),
-                        child: const Icon(Icons.add, color: Colors.white),
+                        child: Icon(Icons.add, color: NColors.onAccent),
                       ),
                     ),
                   ],
@@ -349,10 +349,7 @@ class _MoreMenu extends StatelessWidget {
                 item(Section.settings, Icons.settings_outlined, 'Settings'),
                 if (state.lockEnabled)
                   ListTile(
-                    leading: const Icon(
-                      Icons.lock_outline,
-                      color: NColors.muted,
-                    ),
+                    leading: Icon(Icons.lock_outline, color: NColors.muted),
                     title: const Text('Lock now'),
                     onTap: () => state.lockNow(byHand: true),
                   ),

@@ -98,7 +98,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       visualDensity: VisualDensity.compact,
       foregroundColor: NColors.ink,
-      side: const BorderSide(color: NColors.border),
+      side: BorderSide(color: NColors.border),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -226,10 +226,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
             money(total),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
-          const Text(
-            'spent',
-            style: TextStyle(fontSize: 12, color: NColors.muted),
-          ),
+          Text('spent', style: TextStyle(fontSize: 12, color: NColors.muted)),
         ],
       ),
     );
@@ -292,10 +289,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
                         ),
                         Text(
                           '${total == 0 ? 0 : (slices[i].$2 * 100 / total).round()}% · ${slices[i].$3}',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: NColors.muted,
-                          ),
+                          style: TextStyle(fontSize: 11, color: NColors.muted),
                         ),
                       ],
                     ),
@@ -455,7 +449,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
           const SizedBox(height: 8),
           Text(
             '${fullDate(from)} to ${fullDate(to)}',
-            style: const TextStyle(fontSize: 12, color: NColors.muted),
+            style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
           const SizedBox(height: 10),
           if (narrow)

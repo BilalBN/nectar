@@ -32,7 +32,7 @@ class SheetsPanel extends StatelessWidget {
   Widget _build(BuildContext context) {
     final g = state.sheets;
     if (!g.supported) {
-      return const Panel(
+      return Panel(
         padding: EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,7 +63,7 @@ class SheetsPanel extends StatelessWidget {
                   color: done ? NColors.accent : NColors.field,
                 ),
                 child: done
-                    ? const Icon(Icons.check, size: 15, color: Colors.white)
+                    ? Icon(Icons.check, size: 15, color: NColors.onAccent)
                     : Text(
                         '$n',
                         style: const TextStyle(
@@ -98,7 +98,7 @@ class SheetsPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SectionTitle('Google Sheets'),
-          const Text(
+          Text(
             'Keeps your Personal Finance sheet and Business tracker in step '
             'with Nectar, both ways. Changes typed in a sheet wait here for '
             'you to approve.',
@@ -124,10 +124,7 @@ class SheetsPanel extends StatelessWidget {
                     children: [
                       Text(
                         'Share both sheets, as Editor, with:',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: NColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 13, color: NColors.muted),
                       ),
                       SelectableText(
                         email,
@@ -173,12 +170,12 @@ class SheetsPanel extends StatelessWidget {
                       key: const Key('sheetsSyncNow'),
                       onPressed: !g.ready || g.running ? null : g.syncNow,
                       icon: g.running
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 14,
                               height: 14,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: NColors.onAccent,
                               ),
                             )
                           : const Icon(Icons.sync, size: 16),
@@ -315,7 +312,7 @@ class _LinkRowState extends State<_LinkRow> {
       child: linked != null
           ? Row(
               children: [
-                const Icon(Icons.check_circle, size: 16, color: NColors.accent),
+                Icon(Icons.check_circle, size: 16, color: NColors.accent),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -451,7 +448,7 @@ class _ChangeCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   where,
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
+                  style: TextStyle(fontSize: 12, color: NColors.muted),
                 ),
               ),
             ],
@@ -466,11 +463,11 @@ class _ChangeCard extends StatelessWidget {
                   children: [
                     TextSpan(
                       text: '${e.key}: ',
-                      style: const TextStyle(color: NColors.muted),
+                      style: TextStyle(color: NColors.muted),
                     ),
                     TextSpan(
                       text: e.value.$1.isEmpty ? '(empty)' : e.value.$1,
-                      style: const TextStyle(
+                      style: TextStyle(
                         decoration: TextDecoration.lineThrough,
                         color: NColors.muted,
                       ),
@@ -490,26 +487,19 @@ class _ChangeCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.error_outline,
-                    size: 15,
-                    color: NColors.danger,
-                  ),
+                  Icon(Icons.error_outline, size: 15, color: NColors.danger),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       m,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: NColors.danger,
-                      ),
+                      style: TextStyle(fontSize: 13, color: NColors.danger),
                     ),
                   ),
                 ],
               ),
             ),
           if (issues.isNotEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
                 'Fix it in the sheet and sync again, or leave it out.',

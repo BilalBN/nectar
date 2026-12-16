@@ -70,10 +70,7 @@ class ReviewPage extends StatelessWidget {
                           if (item.raw.toAccount != null)
                             '→ ${item.raw.toAccount}',
                         ].join(' · '),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: NColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 12, color: NColors.muted),
                       ),
                       const SizedBox(height: 8),
                       for (final i in item.issues)
@@ -81,7 +78,7 @@ class ReviewPage extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 2),
                           child: Row(
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.error_outline,
                                 size: 14,
                                 color: NColors.warn,
@@ -90,7 +87,7 @@ class ReviewPage extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   i.message,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     color: NColors.warn,
                                   ),

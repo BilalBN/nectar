@@ -15,22 +15,24 @@ class Panel extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.color = NColors.surface,
-    this.borderColor = NColors.border,
+    this.color,
+    this.borderColor,
   });
 
   final Widget child;
   final EdgeInsets padding;
-  final Color color;
-  final Color borderColor;
+
+  /// Null: the usual surface and border for the current appearance.
+  final Color? color;
+  final Color? borderColor;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: color,
+      color: color ?? NColors.surface,
       borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: borderColor),
+      border: Border.all(color: borderColor ?? NColors.border),
     ),
     // Rows inside can show taps (ink) on the panel itself.
     child: Material(type: MaterialType.transparency, child: child),
@@ -107,11 +109,7 @@ class StatTile extends StatelessWidget {
                 if (action != null)
                   SizedBox(height: 18, child: action)
                 else if (onTap != null)
-                  const Icon(
-                    Icons.chevron_right,
-                    size: 16,
-                    color: NColors.muted,
-                  ),
+                  Icon(Icons.chevron_right, size: 16, color: NColors.muted),
               ],
             ),
             const SizedBox(height: 4),
@@ -126,7 +124,7 @@ class StatTile extends StatelessWidget {
             DefaultTextStyle.merge(
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: NColors.muted),
+              style: TextStyle(fontSize: 12, color: NColors.muted),
               child: footnote ?? const Text(' '),
             ),
           ],
@@ -143,48 +141,78 @@ class StatTile extends StatelessWidget {
 
 /// Small coloured label: an entity, a status, a count.
 class Chip2 extends StatelessWidget {
-  const Chip2(this.text, {super.key, required this.fg, required this.bg});
+  const Chip2(
+    this.text, {
+    super.key,
+    required Color this.fg,
+    required Color this.bg,
+  }) : _tone = null;
 
-  Chip2.entity(String? entity, {super.key})
-    : text = (entity == null || entity.trim().isEmpty) ? 'Personal' : entity,
-      fg = entityColors(entity).$1,
-      bg = entityColors(entity).$2;
+  /// A company's name in its colours (blank: Personal).
+  const Chip2.entity(String? entity, {super.key})
+    : text = entity,
+      _tone = _Tone.entity,
+      fg = null,
+      bg = null;
 
   const Chip2.good(this.text, {super.key})
-    : fg = NColors.accent,
-      bg = NColors.accentTint;
+    : _tone = _Tone.good,
+      fg = null,
+      bg = null;
 
   const Chip2.warn(this.text, {super.key})
-    : fg = NColors.warn,
-      bg = NColors.warnTint;
+    : _tone = _Tone.warn,
+      fg = null,
+      bg = null;
 
   const Chip2.quiet(this.text, {super.key})
-    : fg = NColors.muted,
-      bg = NColors.rule;
+    : _tone = _Tone.quiet,
+      fg = null,
+      bg = null;
 
   const Chip2.info(this.text, {super.key})
-    : fg = NColors.info,
-      bg = NColors.infoTint;
+    : _tone = _Tone.info,
+      fg = null,
+      bg = null;
 
-  final String text;
-  final Color fg;
-  final Color bg;
+  final _Tone? _tone;
+
+  final String? text;
+  final Color? fg;
+  final Color? bg;
+
+  (Color, Color) get _colors => switch (_tone) {
+    _Tone.good => (NColors.accent, NColors.accentTint),
+    _Tone.warn => (NColors.warn, NColors.warnTint),
+    _Tone.quiet => (NColors.muted, NColors.rule),
+    _Tone.info => (NColors.info, NColors.infoTint),
+    _Tone.entity => entityColors(text),
+    null => (fg!, bg!),
+  };
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     decoration: BoxDecoration(
-      color: bg,
+      color: _colors.$2,
       borderRadius: BorderRadius.circular(6),
     ),
     child: Text(
-      text,
+      (text == null || text!.trim().isEmpty)
+          ? (_tone == _Tone.entity ? 'Personal' : '')
+          : text!,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 12, color: fg, fontWeight: FontWeight.w500),
+      style: TextStyle(
+        fontSize: 12,
+        color: _colors.$1,
+        fontWeight: FontWeight.w500,
+      ),
     ),
   );
 }
+
+enum _Tone { good, warn, quiet, info, entity }
 
 /// Page heading with optional actions on the right.
 class PageHeader extends StatelessWidget {
@@ -241,7 +269,7 @@ class PageHeader extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   subtitle!,
-                  style: const TextStyle(fontSize: 13, color: NColors.muted),
+                  style: TextStyle(fontSize: 13, color: NColors.muted),
                 ),
               ),
           ],
@@ -295,10 +323,7 @@ class EmptyNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
-    child: Text(
-      text,
-      style: const TextStyle(color: NColors.muted, fontSize: 13),
-    ),
+    child: Text(text, style: TextStyle(color: NColors.muted, fontSize: 13)),
   );
 }
 
@@ -315,7 +340,7 @@ class LimitBar extends StatelessWidget {
       child: LinearProgressIndicator(
         value: fraction.clamp(0, 1).toDouble(),
         minHeight: 8,
-        backgroundColor: const Color(0xFFEDEDE8),
+        backgroundColor: NColors.chip,
         color: over ? NColors.danger : NColors.accent,
       ),
     );

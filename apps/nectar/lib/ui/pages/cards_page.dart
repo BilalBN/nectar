@@ -131,7 +131,7 @@ class CardsPage extends StatelessWidget {
                     _CheckLine(check: check),
                   ],
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Reading the PDF itself comes in Phase 3. For now, type the total.',
                     style: TextStyle(fontSize: 12, color: NColors.muted),
                   ),
@@ -204,7 +204,7 @@ class _CardPanel extends StatelessWidget {
               'Statement on the ${ordinal(card.statementDay!)}',
             if (card.dueDay != null) 'due on the ${ordinal(card.dueDay!)}',
           ].join(' · '),
-          style: const TextStyle(fontSize: 12, color: NColors.muted),
+          style: TextStyle(fontSize: 12, color: NColors.muted),
         ),
         if (limit != null && limit > 0) ...[
           const SizedBox(height: 10),
@@ -212,7 +212,7 @@ class _CardPanel extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '${(100 * owed / limit).toStringAsFixed(0)}% of ${money(limit)} limit used',
-            style: const TextStyle(fontSize: 12, color: NColors.muted),
+            style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
         ],
       ],
@@ -242,7 +242,7 @@ class _CardPanel extends StatelessWidget {
             ),
           ),
         ] else
-          const Text(
+          Text(
             'No bill due soon',
             style: TextStyle(fontSize: 13, color: NColors.muted),
           ),
@@ -250,7 +250,7 @@ class _CardPanel extends StatelessWidget {
         if (check != null) ...[
           Text(
             'Statement ${shortDate(stmt!.date)}: ${moneyExact(stmt.total)}',
-            style: const TextStyle(fontSize: 12, color: NColors.muted),
+            style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
           const SizedBox(height: 4),
           _CheckLine(check: check),
@@ -265,10 +265,7 @@ class _CardPanel extends StatelessWidget {
     final right = Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        const Text(
-          'Owed now',
-          style: TextStyle(fontSize: 12, color: NColors.muted),
-        ),
+        Text('Owed now', style: TextStyle(fontSize: 12, color: NColors.muted)),
         Text(
           owed < 0 ? '${moneyExact(-owed)} in credit' : moneyExact(owed),
           style: TextStyle(

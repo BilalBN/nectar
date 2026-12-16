@@ -55,7 +55,7 @@ class _WelcomeState extends State<Welcome> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Start from your Personal Finance sheet. In Google Sheets choose File → Download → Microsoft Excel (.xlsx), then pick that file here. Your balances, cards, dues and recurring payments come across; anything that doesn’t add up waits in Needs review.',
                 style: TextStyle(
                   fontSize: 14,
@@ -84,10 +84,10 @@ class _WelcomeState extends State<Welcome> {
               ),
               if (error != null) ...[
                 const SizedBox(height: 16),
-                Text(error!, style: const TextStyle(color: NColors.danger)),
+                Text(error!, style: TextStyle(color: NColors.danger)),
               ],
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 'Already using Nectar on your Mac? Choose Join from my Mac. Everything is encrypted on your devices before it syncs.',
                 style: TextStyle(fontSize: 12, color: NColors.muted),
               ),

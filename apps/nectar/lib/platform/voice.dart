@@ -338,7 +338,7 @@ class _VoiceSheetState extends State<_VoiceSheet> {
                   },
                   icon: Icon(
                     listening ? Icons.check : Icons.mic,
-                    color: Colors.white,
+                    color: NColors.onAccent,
                     size: 34,
                   ),
                 ),

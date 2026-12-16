@@ -93,7 +93,7 @@ Future<String?> _askPassword(BuildContext context, bool retry) {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (retry)
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(bottom: 8),
               child: Text(
                 'That password didn\'t open it. Try again.',
@@ -108,7 +108,7 @@ Future<String?> _askPassword(BuildContext context, bool retry) {
             onSubmitted: (v) => Navigator.of(ctx).pop(v),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Used only to open the file here. Nectar doesn\'t keep it.',
             style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
@@ -399,7 +399,7 @@ class _StatementPageState extends State<StatementPage> {
         children: [
           Text(
             '${widget.fileName} · ${fullDate(r.from)} to ${fullDate(r.to)}',
-            style: const TextStyle(color: NColors.muted),
+            style: TextStyle(color: NColors.muted),
           ),
           const SizedBox(height: 8),
           _readCheck(st),
@@ -478,7 +478,7 @@ class _StatementPageState extends State<StatementPage> {
               child: Text(
                 '${r.skippedBeforeStart} rows before ${fullDate(s.book!.startDate)} '
                 '(your start date) weren\'t compared.',
-                style: const TextStyle(fontSize: 12, color: NColors.muted),
+                style: TextStyle(fontSize: 12, color: NColors.muted),
               ),
             ),
           if (r.openingGap != 0) ...[const SizedBox(height: 16), _opening()],
@@ -647,7 +647,7 @@ class _StatementPageState extends State<StatementPage> {
         padding: const EdgeInsets.only(top: 8),
         child: Text(
           'Account ending $last4: matches ${a.name}.',
-          style: const TextStyle(fontSize: 12, color: NColors.muted),
+          style: TextStyle(fontSize: 12, color: NColors.muted),
         ),
       );
     }
@@ -814,10 +814,7 @@ class _StatementPageState extends State<StatementPage> {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                sub,
-                style: const TextStyle(fontSize: 12, color: NColors.muted),
-              ),
+              Text(sub, style: TextStyle(fontSize: 12, color: NColors.muted)),
             ],
           ),
         ),
@@ -833,7 +830,7 @@ class _StatementPageState extends State<StatementPage> {
           child: Column(
             children: [
               for (var i = 0; i < rows.length; i++) ...[
-                if (i > 0) const Divider(height: 1, color: NColors.rule),
+                if (i > 0) Divider(height: 1, color: NColors.rule),
                 rows[i],
               ],
             ],
@@ -858,10 +855,10 @@ class _StatementPageState extends State<StatementPage> {
           ),
           subtitle: Text(
             '${moneyExact(total)} in total · ${open.length} to look at',
-            style: const TextStyle(fontSize: 12, color: NColors.muted),
+            style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
           trailing: open.isEmpty
-              ? const Icon(Icons.check, color: NColors.accent)
+              ? Icon(Icons.check, color: NColors.accent)
               : _Actions(
                   primary: 'Add all',
                   onPrimary: () => addAll(open),
@@ -872,9 +869,9 @@ class _StatementPageState extends State<StatementPage> {
                   }),
                 ),
           children: [
-            const Divider(height: 1, color: NColors.rule),
+            Divider(height: 1, color: NColors.rule),
             for (var i = 0; i < rows.length; i++) ...[
-              if (i > 0) const Divider(height: 1, color: NColors.rule),
+              if (i > 0) Divider(height: 1, color: NColors.rule),
               rows[i],
             ],
           ],
@@ -924,7 +921,7 @@ class _StatementPageState extends State<StatementPage> {
             bankText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: NColors.muted),
+            style: TextStyle(fontSize: 11, color: NColors.muted),
           ),
         ],
       ],
@@ -954,10 +951,7 @@ class _StatementPageState extends State<StatementPage> {
                         width: 48,
                         child: Text(
                           shortDate(date),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: NColors.muted,
-                          ),
+                          style: TextStyle(fontSize: 12, color: NColors.muted),
                         ),
                       ),
                       Expanded(child: body),
@@ -975,10 +969,7 @@ class _StatementPageState extends State<StatementPage> {
                     width: 56,
                     child: Text(
                       shortDate(date),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
                     ),
                   ),
                   Expanded(child: body),
@@ -1124,7 +1115,7 @@ class _StatementPageState extends State<StatementPage> {
                     ],
                   ),
                   if (bankNet < nectarOut)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.only(top: 6),
                       child: Text(
                         'Nectar has more than the bank: an entry may be on the '
@@ -1138,7 +1129,7 @@ class _StatementPageState extends State<StatementPage> {
             ),
           ),
           children: [
-            const Divider(height: 1, color: NColors.rule),
+            Divider(height: 1, color: NColors.rule),
             for (final t in g.txns)
               _miniLine(t.date, 'Nectar: ${t.description}', -t.amount),
             for (final l in g.lines)
@@ -1157,7 +1148,7 @@ class _StatementPageState extends State<StatementPage> {
           width: 56,
           child: Text(
             shortDate(d),
-            style: const TextStyle(fontSize: 12, color: NColors.muted),
+            style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
         ),
         Expanded(
@@ -1226,7 +1217,7 @@ class _StatementPageState extends State<StatementPage> {
     tags: [for (final l in f.lines) Chip2.quiet(moneyExact(l.amount.abs()))],
     bankText: f.lines.map((l) => cleanNarration(l.narration)).join(' + '),
     amount: f.lines.fold(0, (a, l) => a + l.amount),
-    actions: const Icon(Icons.check, color: NColors.accent, size: 18),
+    actions: Icon(Icons.check, color: NColors.accent, size: 18),
   );
 }
 
@@ -1260,14 +1251,14 @@ class _Actions extends StatelessWidget {
         IconButton(
           tooltip: skipTip,
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.close, size: 18, color: NColors.muted),
+          icon: Icon(Icons.close, size: 18, color: NColors.muted),
           onPressed: onSkip,
         ),
       if (onEdit != null)
         IconButton(
           tooltip: editTip,
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.edit_outlined, size: 18, color: NColors.muted),
+          icon: Icon(Icons.edit_outlined, size: 18, color: NColors.muted),
           onPressed: onEdit,
         ),
       if (danger != null)

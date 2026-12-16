@@ -39,6 +39,8 @@ void main() {
       'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit',
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('sheetsSyncNow')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sheetsSyncNow')));
     await tester.pumpAndSettle();
     expect(state.sheets.error, isNull);
@@ -52,6 +54,8 @@ void main() {
     await state.sheets.syncNow();
     await tester.pumpAndSettle();
     expect(state.sheets.incoming, hasLength(1));
+    await tester.ensureVisible(find.byKey(const Key('sheetsReview')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sheetsReview')));
     await tester.pumpAndSettle();
     expect(find.text('Changed in the sheet'), findsOneWidget);

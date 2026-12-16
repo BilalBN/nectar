@@ -250,11 +250,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     color: NColors.ground,
                     child: Row(
                       children: [
-                        const Icon(
-                          Icons.short_text,
-                          size: 18,
-                          color: NColors.accent,
-                        ),
+                        Icon(Icons.short_text, size: 18, color: NColors.accent),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -366,7 +362,7 @@ class _EntryEditorState extends State<EntryEditor> {
                     const SizedBox(height: 10),
                     Row(
                       children: [
-                        const Text(
+                        Text(
                           'Claim back',
                           style: TextStyle(fontSize: 13, color: NColors.muted),
                         ),
@@ -413,10 +409,7 @@ class _EntryEditorState extends State<EntryEditor> {
                         for (final i in issues)
                           Text(
                             i.message,
-                            style: const TextStyle(
-                              color: NColors.warn,
-                              fontSize: 13,
-                            ),
+                            style: TextStyle(color: NColors.warn, fontSize: 13),
                           ),
                       ],
                     ),
@@ -458,7 +451,7 @@ class _EntryEditorState extends State<EntryEditor> {
                           await widget.onDelete!();
                           nav.pop(true);
                         },
-                  icon: const Icon(Icons.delete_outline, color: NColors.danger),
+                  icon: Icon(Icons.delete_outline, color: NColors.danger),
                 ),
               if (widget.onDelete != null && !phone)
                 TextButton.icon(
@@ -469,12 +462,12 @@ class _EntryEditorState extends State<EntryEditor> {
                           await widget.onDelete!();
                           nav.pop(true);
                         },
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline,
                     size: 18,
                     color: NColors.danger,
                   ),
-                  label: const Text(
+                  label: Text(
                     'Delete',
                     style: TextStyle(color: NColors.danger),
                   ),
@@ -643,7 +636,7 @@ class _EntryEditorState extends State<EntryEditor> {
               Expanded(
                 child: Text(
                   '“${widget.heard!.trim()}”',
-                  style: const TextStyle(fontSize: 13, color: NColors.muted),
+                  style: TextStyle(fontSize: 13, color: NColors.muted),
                 ),
               ),
               IconButton(
@@ -671,7 +664,7 @@ class _EntryEditorState extends State<EntryEditor> {
           Wrap(spacing: 8, runSpacing: 8, children: parts),
           if (check.isNotEmpty) ...[
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'Amber parts are guesses: tap to change, or save if they\'re right.',
               style: TextStyle(fontSize: 12, color: NColors.warn),
             ),
@@ -681,7 +674,7 @@ class _EntryEditorState extends State<EntryEditor> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 i.message,
-                style: const TextStyle(color: NColors.warn, fontSize: 13),
+                style: TextStyle(color: NColors.warn, fontSize: 13),
               ),
             ),
           if (widget.attachNew &&
@@ -734,14 +727,11 @@ class _EntryEditorState extends State<EntryEditor> {
       labelText: label,
       hintText: hint,
       helperText: flagged ? 'Check this' : null,
-      helperStyle: const TextStyle(color: NColors.warn, fontSize: 11),
+      helperStyle: TextStyle(color: NColors.warn, fontSize: 11),
       enabledBorder: flagged
           ? OutlineInputBorder(
               borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(
-                color: Color(0xFFE0B252),
-                width: 1.5,
-              ),
+              borderSide: BorderSide(color: NColors.highlight, width: 1.5),
             )
           : null,
     );
@@ -765,7 +755,7 @@ class _EntryEditorState extends State<EntryEditor> {
             fontWeight: d.type == t ? FontWeight.w600 : FontWeight.w400,
           ),
           side: BorderSide(
-            color: d.type == t ? NColors.accent : const Color(0xFFD9D9D3),
+            color: d.type == t ? NColors.accent : NColors.fieldBorder,
           ),
           onSelected: (_) => touch('type', () {
             d.type = t;
@@ -817,7 +807,7 @@ class _EntryEditorState extends State<EntryEditor> {
   }) {
     final items = <DropdownMenuItem<T?>>[
       if (allowNone)
-        const DropdownMenuItem(
+        DropdownMenuItem(
           value: null,
           child: Text('-', style: TextStyle(color: NColors.muted)),
         ),
@@ -867,7 +857,7 @@ class _EntryEditorState extends State<EntryEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           'WILL UPDATE',
           style: TextStyle(
             fontSize: 11,
@@ -882,7 +872,7 @@ class _EntryEditorState extends State<EntryEditor> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(
               children: [
-                const Icon(Icons.check, size: 16, color: NColors.accent),
+                Icon(Icons.check, size: 16, color: NColors.accent),
                 const SizedBox(width: 8),
                 Expanded(child: Text(s, style: const TextStyle(fontSize: 13))),
               ],

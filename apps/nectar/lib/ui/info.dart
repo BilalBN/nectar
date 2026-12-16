@@ -21,9 +21,9 @@ class InfoDot extends StatelessWidget {
     preferBelow: true,
     constraints: const BoxConstraints(maxWidth: 320),
     padding: const EdgeInsets.all(10),
-    textStyle: const TextStyle(fontSize: 13, color: Colors.white, height: 1.35),
+    textStyle: TextStyle(fontSize: 13, color: NColors.tooltipInk, height: 1.35),
     decoration: BoxDecoration(
-      color: const Color(0xF0222831),
+      color: NColors.tooltipBg,
       borderRadius: BorderRadius.circular(8),
     ),
     child: Icon(Icons.info_outline, size: size, color: NColors.muted),
@@ -69,19 +69,19 @@ class GrowBar extends StatelessWidget {
     required this.share,
     required this.color,
     this.height = 8,
-    this.background = NColors.rule,
+    this.background,
   });
   final double share;
   final Color color;
   final double height;
-  final Color background;
+  final Color? background;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(height / 2),
     child: Container(
       height: height,
-      color: background,
+      color: background ?? NColors.rule,
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: share.clamp(0.0, 1.0)),
         duration: const Duration(milliseconds: 800),
@@ -156,7 +156,7 @@ class SplitBar extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     p.label,
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                    style: TextStyle(fontSize: 12, color: NColors.muted),
                   ),
                   const SizedBox(width: 6),
                   CountUp(

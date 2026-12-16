@@ -89,10 +89,7 @@ class FormSheet extends StatelessWidget {
                   if (subtitle != null)
                     Text(
                       subtitle!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
                     ),
                 ],
               ),
@@ -114,7 +111,7 @@ class FormSheet extends StatelessWidget {
       ),
       Container(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(top: BorderSide(color: NColors.rule)),
         ),
         child: Wrap(

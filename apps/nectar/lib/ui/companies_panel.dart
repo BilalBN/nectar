@@ -46,7 +46,7 @@ class CompaniesPanel extends StatelessWidget {
           for (final e in companies)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: NColors.rule)),
               ),
               child: Row(
@@ -56,10 +56,7 @@ class CompaniesPanel extends StatelessWidget {
                   Expanded(
                     child: Text(
                       _status(c, e),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
                     ),
                   ),
                   DropdownButton<String?>(

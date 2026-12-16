@@ -63,7 +63,7 @@ class _SearchDialogState extends State<_SearchDialog> {
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
       child: Text(
         t,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
           color: NColors.muted,
@@ -204,7 +204,7 @@ class _SearchDialogState extends State<_SearchDialog> {
                 ),
               ),
             if (q.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(18, 6, 18, 18),
                 child: Text(
                   'Type a name, a word, an amount (10k, over 5k) or a date '

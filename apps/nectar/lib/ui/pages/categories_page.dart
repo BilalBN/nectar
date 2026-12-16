@@ -87,7 +87,7 @@ class CategoriesPage extends StatelessWidget {
                       horizontal: 16,
                       vertical: 10,
                     ),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       border: Border(top: BorderSide(color: NColors.rule)),
                     ),
                     child: Row(
@@ -99,7 +99,7 @@ class CategoriesPage extends StatelessWidget {
                               Text(c.name),
                               Text(
                                 '${counts[c.name] ?? 0} entries',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: NColors.muted,
                                 ),

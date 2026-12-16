@@ -23,7 +23,7 @@ Widget listPanel(List<Widget> rows, {String? empty}) => Panel(
           child: EmptyNote(empty ?? 'Nothing yet.'),
         ),
       for (var i = 0; i < rows.length; i++) ...[
-        if (i > 0) const Divider(height: 1, color: NColors.rule),
+        if (i > 0) Divider(height: 1, color: NColors.rule),
         rows[i],
       ],
     ],
@@ -52,7 +52,7 @@ Widget bizRow({
             width: 52,
             child: Text(
               date,
-              style: const TextStyle(fontSize: 12, color: NColors.muted),
+              style: TextStyle(fontSize: 12, color: NColors.muted),
             ),
           ),
         Expanded(
@@ -76,10 +76,7 @@ Widget bizRow({
                     if (detail != null)
                       Text(
                         detail,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: NColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 12, color: NColors.muted),
                       ),
                   ],
                 ),
@@ -95,12 +92,12 @@ Widget bizRow({
             if (trailingNote != null)
               Text(
                 trailingNote,
-                style: const TextStyle(fontSize: 11, color: NColors.muted),
+                style: TextStyle(fontSize: 11, color: NColors.muted),
               ),
           ],
         ),
         if (onTap != null)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(left: 4),
             child: Icon(Icons.chevron_right, size: 18, color: NColors.muted),
           ),
@@ -316,7 +313,7 @@ class _MoneyPageState extends State<MoneyPage> {
               ].join(' · '),
               trailing: Text(
                 '+${moneyExact(r.amount)}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w600,
                   color: NColors.accent,
                 ),
@@ -471,10 +468,7 @@ class TaxPage extends StatelessWidget {
                       const SizedBox(width: 6),
                       Text(
                         b.isGstRegistered(c.company) ? 'GST' : 'No GST',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: NColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 11, color: NColors.muted),
                       ),
                     ],
                   ),
@@ -557,10 +551,7 @@ class TaxSummary extends StatelessWidget {
                     if (note != null)
                       Text(
                         note,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: NColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 12, color: NColors.muted),
                       ),
                   ],
                 ),

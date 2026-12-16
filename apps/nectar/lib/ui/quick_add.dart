@@ -69,8 +69,8 @@ class _QuickAddBarState extends State<QuickAddBar> {
       style: const TextStyle(fontSize: 14),
       decoration: InputDecoration(
         hintText: 'Quick add: "450 petrol on Octane"   ⌘K',
-        hintStyle: const TextStyle(color: NColors.muted),
-        prefixIcon: const Icon(Icons.add, color: NColors.accent, size: 20),
+        hintStyle: TextStyle(color: NColors.muted),
+        prefixIcon: Icon(Icons.add, color: NColors.accent, size: 20),
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

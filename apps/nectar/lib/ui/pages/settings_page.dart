@@ -25,7 +25,7 @@ class SettingsPage extends StatelessWidget {
     final b = state.book!;
     Widget row(String title, String body, Widget action) => Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(top: BorderSide(color: NColors.rule)),
       ),
       child: Row(
@@ -44,7 +44,7 @@ class SettingsPage extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   body,
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
+                  style: TextStyle(fontSize: 12, color: NColors.muted),
                 ),
               ],
             ),
@@ -60,6 +60,47 @@ class SettingsPage extends StatelessWidget {
       children: [
         const PageHeader('Settings'),
         SyncPanel(state: state),
+        const SizedBox(height: 16),
+        Panel(
+          key: const Key('appearance'),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SectionTitle(
+                'Appearance',
+                info:
+                    'Match follows this device: dark when your Mac or '
+                    'phone turns dark, e.g. at night. Each device keeps its '
+                    'own choice. Exported PDFs and Excel files stay white, '
+                    'for printing.',
+              ),
+              SegmentedButton<String>(
+                key: const Key('appearancePick'),
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: 'system',
+                    icon: const Icon(Icons.brightness_auto_outlined, size: 18),
+                    label: const Text('Match'),
+                  ),
+                  const ButtonSegment(
+                    value: 'light',
+                    icon: Icon(Icons.light_mode_outlined, size: 18),
+                    label: Text('Light'),
+                  ),
+                  const ButtonSegment(
+                    value: 'dark',
+                    icon: Icon(Icons.dark_mode_outlined, size: 18),
+                    label: Text('Dark'),
+                  ),
+                ],
+                selected: {state.appearance},
+                onSelectionChanged: (v) => state.setAppearance(v.first),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         SheetsPanel(state: state),
         const SizedBox(height: 16),
@@ -82,10 +123,7 @@ class SettingsPage extends StatelessWidget {
                       state.book!.business.isEmpty
                           ? 'Bring in your Business Project Tracker (.xlsx). Nectar checks every figure before saving.'
                           : '${state.book!.business.projects.length} projects. Importing the tracker again replaces them.',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
                     ),
                   ],
                 ),
@@ -103,7 +141,7 @@ class SettingsPage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -164,7 +202,7 @@ class SettingsPage extends StatelessWidget {
                 row(
                   'Voice',
                   'Speech is turned into text on this device by Whisper, in English. Your names (accounts, people, companies) help it spell them right.',
-                  const Icon(Icons.mic_none, color: NColors.accent),
+                  Icon(Icons.mic_none, color: NColors.accent),
                 ),
             ],
           ),
@@ -256,7 +294,7 @@ class SettingsPage extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(
             children: [
-              const Icon(Icons.info_outline, color: NColors.accent),
+              Icon(Icons.info_outline, color: NColors.accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -270,10 +308,7 @@ class SettingsPage extends StatelessWidget {
                     Text(
                       'This device: ${state.deviceName}. Tell Claude this '
                       'number when something looks wrong.',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: NColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
                     ),
                   ],
                 ),

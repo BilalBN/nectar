@@ -292,6 +292,11 @@ class AppState extends ChangeNotifier {
     await _changed();
   }
 
+  /// Light, dark, or following the Mac/phone ("system"). Each device
+  /// keeps its own.
+  String get appearance => pref('appearance') as String? ?? 'system';
+  Future<void> setAppearance(String v) => setPref('appearance', v);
+
   /// Tells the other devices this one's name and Nectar version.
   void _announce() {
     final id = syncState?.deviceId;

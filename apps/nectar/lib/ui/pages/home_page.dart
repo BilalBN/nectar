@@ -76,7 +76,7 @@ class HomePage extends StatelessWidget {
     );
     final toComeBack = claims.fold<Paise>(0, (t, g) => t + g.outstanding);
     final dueTotal = due.fold<Paise>(0, (t, d) => t + d.amount);
-    const small = TextStyle(fontSize: 12, color: NColors.muted);
+    final small = TextStyle(fontSize: 12, color: NColors.muted);
 
     _Num? tile(String id) => switch (id) {
       'money' => _Num(
@@ -169,7 +169,7 @@ class HomePage extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 iconSize: 18,
                 constraints: const BoxConstraints(),
-                icon: const Icon(
+                icon: Icon(
                   Icons.picture_as_pdf_outlined,
                   color: NColors.accent,
                 ),
@@ -219,7 +219,7 @@ class HomePage extends StatelessWidget {
         child: Builder(
           builder: (context) {
             final chips = month.entitySpend.isEmpty
-                ? const Text('None yet', style: small)
+                ? Text('None yet', style: small)
                 : Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -232,7 +232,7 @@ class HomePage extends StatelessWidget {
                         ),
                     ],
                   );
-            const label = Text('Company spend this month', style: small);
+            final label = Text('Company spend this month', style: small);
             return narrow
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -343,7 +343,7 @@ class HomePage extends StatelessWidget {
                 key: const Key('customiseHome'),
                 tooltip: 'Customise Home',
                 onPressed: () => showHomeLayoutEditor(context, state),
-                icon: const Icon(Icons.tune, color: NColors.accent),
+                icon: Icon(Icons.tune, color: NColors.accent),
               )
             else
               TextButton.icon(
@@ -361,12 +361,12 @@ class HomePage extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(
               children: [
-                const Icon(Icons.rule, color: NColors.warn, size: 18),
+                Icon(Icons.rule, color: NColors.warn, size: 18),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     '${book.review.length} ${book.review.length == 1 ? 'entry needs' : 'entries need'} a look before they count.',
-                    style: const TextStyle(color: NColors.warn),
+                    style: TextStyle(color: NColors.warn),
                   ),
                 ),
                 TextButton(
@@ -411,7 +411,7 @@ class HomePage extends StatelessWidget {
               child: Column(
                 children: [
                   for (var i = 2; i < nums.length; i++) ...[
-                    if (i > 2) const Divider(height: 1, color: NColors.rule),
+                    if (i > 2) Divider(height: 1, color: NColors.rule),
                     nums[i].row(),
                   ],
                 ],
@@ -488,7 +488,7 @@ class _Num {
                   DefaultTextStyle.merge(
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                    style: TextStyle(fontSize: 12, color: NColors.muted),
                     child: footnote!,
                   ),
                 ],
@@ -505,11 +505,7 @@ class _Num {
             width: 22,
             child: onTap == null
                 ? null
-                : const Icon(
-                    Icons.chevron_right,
-                    size: 18,
-                    color: NColors.muted,
-                  ),
+                : Icon(Icons.chevron_right, size: 18, color: NColors.muted),
           ),
         ],
       ),
@@ -625,7 +621,7 @@ class _DueSoon extends StatelessWidget {
           for (final d in items)
             Container(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: NColors.rule)),
               ),
               child: Row(

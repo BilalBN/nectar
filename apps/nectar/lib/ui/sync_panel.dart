@@ -30,7 +30,7 @@ class SyncPanel extends StatelessWidget {
         children: [
           const SectionTitle('Sync between your devices'),
           if (!s.isSyncSetUp) ...[
-            const Text(
+            Text(
               'Your Mac and phone keep their own full copy and swap changes through your server. Everything is encrypted on the device first; the server can’t read it.',
               style: TextStyle(fontSize: 13, color: NColors.muted, height: 1.4),
             ),
@@ -86,7 +86,7 @@ class SyncPanel extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               'Server: ${s.syncState!.serverUrl}',
-              style: const TextStyle(fontSize: 12, color: NColors.muted),
+              style: TextStyle(fontSize: 12, color: NColors.muted),
             ),
           ],
         ],
@@ -204,7 +204,7 @@ Future<void> showSetUpSync(BuildContext context, AppState state) async {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'Do this once, on the device that has your book (your Mac). Get the setup code by running setup.sh on the droplet.',
                   style: TextStyle(
                     fontSize: 13,
@@ -247,14 +247,14 @@ Future<void> showSetUpSync(BuildContext context, AppState state) async {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  const Text(
+                  Text(
                     'This device’s current book is replaced by the one on the server.',
                     style: TextStyle(fontSize: 12, color: NColors.warn),
                   ),
                 ],
                 if (error != null) ...[
                   const SizedBox(height: 10),
-                  Text(error!, style: const TextStyle(color: NColors.danger)),
+                  Text(error!, style: TextStyle(color: NColors.danger)),
                 ],
               ],
             ),
@@ -365,7 +365,7 @@ Future<void> showJoinCode(BuildContext context, AppState state) async {
       content: SizedBox(
         width: 380,
         child: error != null
-            ? Text(error, style: const TextStyle(color: NColors.danger))
+            ? Text(error, style: TextStyle(color: NColors.danger))
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -384,7 +384,7 @@ Future<void> showJoinCode(BuildContext context, AppState state) async {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
+                  Text(
                     'Contains your encryption key. Only show it to your own devices.',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12, color: NColors.warn),
@@ -451,7 +451,7 @@ Future<void> showJoin(BuildContext context, AppState state) async {
                 ),
                 if (hasData) ...[
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'What’s on this device now is replaced by your synced book.',
                     style: TextStyle(fontSize: 12, color: NColors.warn),
                   ),
@@ -487,7 +487,7 @@ Future<void> showJoin(BuildContext context, AppState state) async {
                 ),
                 if (error != null) ...[
                   const SizedBox(height: 10),
-                  Text(error!, style: const TextStyle(color: NColors.danger)),
+                  Text(error!, style: TextStyle(color: NColors.danger)),
                 ],
               ],
             ),
@@ -560,7 +560,7 @@ class _DevicesDialogState extends State<_DevicesDialog> {
           if (snap.hasError) {
             return Text(
               '${snap.error}',
-              style: const TextStyle(color: NColors.danger),
+              style: TextStyle(color: NColors.danger),
             );
           }
           if (!snap.hasData) {
@@ -597,7 +597,7 @@ class _DevicesDialogState extends State<_DevicesDialog> {
                         ),
                 ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Removing a device stops it syncing. Its copy stays on it until you delete the app there.',
                 style: TextStyle(fontSize: 12, color: NColors.muted),
               ),

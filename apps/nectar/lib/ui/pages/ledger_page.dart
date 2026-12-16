@@ -199,7 +199,7 @@ class _LedgerPageState extends State<LedgerPage> {
                                       ),
                                       child: Text(
                                         head,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                           color: NColors.muted,
@@ -284,7 +284,7 @@ class _LedgerPageState extends State<LedgerPage> {
         items: [
           DropdownMenuItem(
             value: null,
-            child: Text('All', style: const TextStyle(color: NColors.muted)),
+            child: Text('All', style: TextStyle(color: NColors.muted)),
           ),
           for (final e in options.entries)
             DropdownMenuItem(
@@ -370,7 +370,7 @@ class _Detail extends StatelessWidget {
         ? const SizedBox.shrink()
         : Container(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(top: BorderSide(color: NColors.rule)),
             ),
             child: Row(
@@ -380,7 +380,7 @@ class _Detail extends StatelessWidget {
                   width: 90,
                   child: Text(
                     k,
-                    style: const TextStyle(fontSize: 13, color: NColors.muted),
+                    style: TextStyle(fontSize: 13, color: NColors.muted),
                   ),
                 ),
                 Expanded(
@@ -405,7 +405,7 @@ class _Detail extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '${t.type.label} · ${shortDate(t.date)}',
-                    style: const TextStyle(fontSize: 12, color: NColors.muted),
+                    style: TextStyle(fontSize: 12, color: NColors.muted),
                   ),
                 ),
                 IconButton(

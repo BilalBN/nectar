@@ -174,7 +174,7 @@ class _ClaimsPageState extends State<ClaimsPage> {
                     if (g.owed != null)
                       'Dues says ${g.owed! >= 0 ? 'owes you' : 'you owe'} ${money(g.owed!.abs())}',
                   ].join(' · '),
-                  style: const TextStyle(fontSize: 12, color: NColors.muted),
+                  style: TextStyle(fontSize: 12, color: NColors.muted),
                 ),
                 const SizedBox(height: 8),
                 Wrap(

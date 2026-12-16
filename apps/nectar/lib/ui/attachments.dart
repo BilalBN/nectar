@@ -59,7 +59,7 @@ class FilesStrip extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 list.isEmpty ? label : '$label (${list.length})',
-                style: const TextStyle(fontSize: 12, color: NColors.muted),
+                style: TextStyle(fontSize: 12, color: NColors.muted),
               ),
               const SizedBox(width: 4),
               const InfoDot(
@@ -189,7 +189,7 @@ class _AttachButton extends StatelessWidget {
         ),
       ),
     ],
-    child: const Chip(
+    child: Chip(
       avatar: Icon(Icons.add, size: 18, color: NColors.biz),
       label: Text('Attach', style: TextStyle(color: NColors.biz)),
     ),
@@ -340,7 +340,7 @@ class _Viewer extends StatelessWidget {
             Text(a.name, overflow: TextOverflow.ellipsis),
             Text(
               '${sizeText(a.size)} · ${state.files.whereIs(a, here: true)}',
-              style: const TextStyle(fontSize: 12, color: NColors.muted),
+              style: TextStyle(fontSize: 12, color: NColors.muted),
             ),
           ],
         ),
@@ -407,7 +407,7 @@ class FilesSettings extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 v.lastError!,
-                style: const TextStyle(fontSize: 12, color: NColors.danger),
+                style: TextStyle(fontSize: 12, color: NColors.danger),
               ),
             ],
             const SizedBox(height: 12),

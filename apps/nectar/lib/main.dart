@@ -59,7 +59,24 @@ class NectarApp extends StatelessWidget {
     title: 'Nectar',
     debugShowCheckedModeBanner: false,
     theme: nectarTheme(business: business),
+    darkTheme: nectarTheme(business: business, dark: true),
+    themeMode: switch (state.appearance) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    },
     themeAnimationDuration: const Duration(milliseconds: 280),
+    builder: (context, child) {
+      // Every colour in the app follows NColors.dark; when the mode flips
+      // (the chosen appearance, or the Mac/phone turning dark at night),
+      // repaint everything, keeping whatever is open and half-typed.
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      if (dark != NColors.dark) {
+        NColors.dark = dark;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _repaintAll());
+      }
+      return child!;
+    },
     home: ListenableBuilder(
       listenable: state,
       builder: (context, _) {
@@ -92,12 +109,21 @@ class NectarApp extends StatelessWidget {
   );
 }
 
+void _repaintAll() {
+  void mark(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(mark);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(mark);
+}
+
 /// What the app switcher shows instead of your numbers.
 class _Cover extends StatelessWidget {
   const _Cover();
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
+  Widget build(BuildContext context) => Scaffold(
     backgroundColor: NColors.ground,
     body: Center(
       child: Icon(Icons.lock_outline, size: 40, color: NColors.accent),

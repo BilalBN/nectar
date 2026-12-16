@@ -63,7 +63,7 @@ class _DuesPageState extends State<DuesPage> {
                       horizontal: 16,
                       vertical: 10,
                     ),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       border: Border(top: BorderSide(color: NColors.rule)),
                     ),
                     child: Row(
@@ -95,7 +95,7 @@ class _DuesPageState extends State<DuesPage> {
                                 ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: NColors.muted,
                                 ),
@@ -126,7 +126,7 @@ class _DuesPageState extends State<DuesPage> {
             ],
           ),
         ),
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(top: 10),
           child: Text(
             'Tap a name to rename it or change its opening amounts.',

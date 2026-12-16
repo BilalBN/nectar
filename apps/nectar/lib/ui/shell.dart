@@ -95,7 +95,7 @@ class _ShellState extends State<Shell> {
                   children: [
                     Container(
                       padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         color: NColors.ground,
                         border: Border(
                           bottom: BorderSide(color: NColors.border),
@@ -155,7 +155,7 @@ class _ShellState extends State<Shell> {
                               padding: const EdgeInsets.only(left: 12),
                               child: Text(
                                 s.saveError!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   color: NColors.danger,
                                   fontSize: 12,
                                 ),
@@ -208,9 +208,7 @@ class _Sidebar extends StatelessWidget {
           color: on ? NColors.surface : Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
-            side: on
-                ? const BorderSide(color: NColors.border)
-                : BorderSide.none,
+            side: on ? BorderSide(color: NColors.border) : BorderSide.none,
           ),
           child: InkWell(
             key: Key('biznav-${p.name}'),
@@ -243,7 +241,7 @@ class _Sidebar extends StatelessWidget {
                       ),
                       child: Text(
                         '${state.bizTodo.count}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           color: NColors.biz,
                           fontWeight: FontWeight.w600,
@@ -266,9 +264,7 @@ class _Sidebar extends StatelessWidget {
           color: on ? NColors.surface : Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
-            side: on
-                ? const BorderSide(color: NColors.border)
-                : BorderSide.none,
+            side: on ? BorderSide(color: NColors.border) : BorderSide.none,
           ),
           child: InkWell(
             key: Key('nav-${p.name}'),
@@ -308,7 +304,7 @@ class _Sidebar extends StatelessWidget {
                       ),
                       child: Text(
                         '$badge',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           color: NColors.warn,
                           fontWeight: FontWeight.w600,
@@ -327,8 +323,8 @@ class _Sidebar extends StatelessWidget {
       duration: const Duration(milliseconds: 260),
       width: 220,
       decoration: BoxDecoration(
-        color: state.businessMode ? const Color(0xFFECEEF3) : NColors.sidebar,
-        border: const Border(right: BorderSide(color: NColors.border)),
+        color: state.businessMode ? NColors.bizSidebar : NColors.sidebar,
+        border: Border(right: BorderSide(color: NColors.border)),
       ),
       padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
       child: Column(
@@ -357,13 +353,13 @@ class _Sidebar extends StatelessWidget {
                               color: NColors.biz,
                               borderRadius: BorderRadius.circular(999),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Business',
                               maxLines: 1,
                               overflow: TextOverflow.clip,
                               style: TextStyle(
                                 fontSize: 11,
-                                color: Colors.white,
+                                color: NColors.onAccent,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -406,7 +402,7 @@ class _Sidebar extends StatelessWidget {
                 label: const Text('Lock  ⌘L'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: NColors.ink,
-                  side: const BorderSide(color: NColors.border),
+                  side: BorderSide(color: NColors.border),
                 ),
               ),
             ),
@@ -437,10 +433,7 @@ class _Sidebar extends StatelessWidget {
                           state.saveError == null
                               ? 'Saved here · sync off'
                               : 'Not saved',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: NColors.muted,
-                          ),
+                          style: TextStyle(fontSize: 12, color: NColors.muted),
                         ),
                       ),
                     ],

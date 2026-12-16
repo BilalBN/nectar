@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -50,7 +52,7 @@ class _LockScreenState extends State<LockScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.lock_outline, size: 40, color: NColors.accent),
+          Icon(Icons.lock_outline, size: 40, color: NColors.accent),
           const SizedBox(height: 16),
           const Text(
             'Nectar is locked',
@@ -73,8 +75,10 @@ class _LockScreenState extends State<LockScreen> {
           ),
           if (widget.state.lockedByHand) ...[
             const SizedBox(height: 8),
-            const Text(
-              'Press Enter or click Unlock',
+            Text(
+              Platform.isAndroid || Platform.isIOS
+                  ? 'Tap Unlock'
+                  : 'Press Enter or click Unlock',
               style: TextStyle(fontSize: 12, color: NColors.muted),
             ),
           ],

@@ -340,11 +340,7 @@ class NeedsYou extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: NColors.muted,
-                    ),
+                    Icon(Icons.chevron_right, size: 18, color: NColors.muted),
                   ],
                 ),
               ),
@@ -464,7 +460,7 @@ class Pipeline extends StatelessWidget {
                               ),
                               TextSpan(
                                 text: '  ${what(st)}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   color: NColors.muted,
                                 ),
