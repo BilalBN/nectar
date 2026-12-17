@@ -96,6 +96,8 @@ void main() {
 
     await tester.tap(find.text('Petrol i20'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('editEntry')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('editEntry')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('amount')), '2300+100');

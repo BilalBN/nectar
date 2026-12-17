@@ -61,8 +61,7 @@ class _ShellState extends State<Shell> {
     }
     final s = widget.state;
     if (!s.lockEnabled) return false;
-    // Close any open forms and dialogs, so nothing shows over the lock.
-    Navigator.of(context).popUntil((r) => r.isFirst);
+    // Open forms and dialogs stay as they are, under the lock.
     s.lockNow(byHand: true);
     return true;
   }

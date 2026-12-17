@@ -177,15 +177,21 @@ class _AttachButton extends StatelessWidget {
             dense: true,
             leading: Icon(Icons.photo_library_outlined),
             title: Text('From photos'),
+            subtitle: Text('Tap several to attach them together'),
           ),
         ),
       ],
-      const PopupMenuItem(
+      PopupMenuItem(
         value: 'files',
         child: ListTile(
           dense: true,
-          leading: Icon(Icons.folder_open),
-          title: Text('Choose files (PDF, Word, images…)'),
+          leading: const Icon(Icons.folder_open),
+          title: const Text('Choose files (PDF, Word, images…)'),
+          subtitle: Text(
+            _phone
+                ? 'Several at once: long-press the first, then tap the rest'
+                : 'Several at once: hold ⌘ and click each',
+          ),
         ),
       ),
     ],

@@ -265,7 +265,14 @@ class _LedgerPageState extends State<LedgerPage> {
         if (t.type != TxnType.transfer)
           BusinessTagButton(state: state, txn: t, closeFirst: true),
         const SizedBox(height: 8),
-        RecurringLink(state: state, txn: t),
+        Wrap(
+          spacing: 16,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            RecurringLink(state: state, txn: t),
+            SpendSwitch(state: state, txn: t),
+          ],
+        ),
         const SizedBox(height: 12),
         FilesStrip(state: state, owner: 'txn:${t.id}'),
       ],
@@ -453,7 +460,14 @@ class _Detail extends StatelessWidget {
               BusinessTagButton(state: state, txn: t),
             ],
             const SizedBox(height: 8),
-            RecurringLink(state: state, txn: t),
+            Wrap(
+              spacing: 16,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                RecurringLink(state: state, txn: t),
+                SpendSwitch(state: state, txn: t),
+              ],
+            ),
             const SizedBox(height: 12),
             FilesStrip(state: state, owner: 'txn:${t.id}'),
             const SizedBox(height: 12),

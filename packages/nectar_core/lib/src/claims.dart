@@ -3,6 +3,7 @@
 import 'book.dart';
 import 'model.dart';
 import 'money.dart';
+import 'recurring.dart';
 
 class ClaimEntry {
   ClaimEntry(this.txn, this.company);
@@ -119,12 +120,15 @@ List<({String category, Paise amount, int count})> spendByCategory(
   DateTime to, {
   bool Function(String? entity)? include,
   bool withInvestments = false,
+  bool withLeftOut = false,
 }) {
   final f = dateOnly(from), e = dateOnly(to);
   final sums = <String, Paise>{};
   final counts = <String, int>{};
+  final inSpend = inSpendChecker(book);
   for (final t in book.txns) {
     if (!isSpending(t) && !(withInvestments && isInvesting(t))) continue;
+    if (!withLeftOut && !inSpend(t)) continue;
     final d = dateOnly(t.date);
     if (d.isBefore(f) || d.isAfter(e)) continue;
     if (include != null && !include(t.entity)) continue;
@@ -139,6 +143,28 @@ List<({String category, Paise amount, int count})> spendByCategory(
         (category: s.key, amount: s.value, count: counts[s.key]!),
   ]..sort((a, b) => b.amount.compareTo(a.amount));
   return out;
+}
+
+/// Spending (and investments, if asked) in the range that's left out of
+/// monthly spend: loan payoffs, and entries you switched off.
+List<Txn> leftOutOfSpend(
+  NectarBook book,
+  DateTime from,
+  DateTime to, {
+  bool Function(String? entity)? include,
+  bool withInvestments = false,
+}) {
+  final f = dateOnly(from), e = dateOnly(to);
+  final inSpend = inSpendChecker(book);
+  return [
+    for (final t in book.txns)
+      if ((isSpending(t) || (withInvestments && isInvesting(t))) &&
+          !inSpend(t) &&
+          !dateOnly(t.date).isBefore(f) &&
+          !dateOnly(t.date).isAfter(e) &&
+          (include == null || include(t.entity)))
+        t,
+  ];
 }
 
 /// Categories broad enough that a clearer one is worth suggesting.

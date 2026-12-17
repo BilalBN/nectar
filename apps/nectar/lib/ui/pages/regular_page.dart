@@ -496,6 +496,76 @@ class RecurringLink extends StatelessWidget {
   }
 }
 
+/// Whether an entry counts in monthly spend (Total out, the pie, the
+/// limit). Loan payoffs are left out on their own; you can switch any
+/// spending entry in or out.
+class SpendSwitch extends StatelessWidget {
+  const SpendSwitch({super.key, required this.state, required this.txn});
+  final AppState state;
+  final Txn txn;
+
+  static bool shows(Txn t) => isSpending(t) || isInvesting(t);
+
+  @override
+  Widget build(BuildContext context) {
+    if (!shows(txn)) return const SizedBox.shrink();
+    final b = state.book!;
+    final on = inSpend(b, txn);
+    return spendSwitchRow(
+      on: on,
+      why: !on && b.spendOverrides[txn.id] == null && isLoanPayment(txn)
+          ? 'Paying off a loan: not this month\'s spending'
+          : null,
+      onChanged: (v) => state.setInSpend(txn.id, v),
+    );
+  }
+}
+
+Widget spendSwitchRow({
+  required bool on,
+  String? why,
+  required ValueChanged<bool> onChanged,
+}) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    Icon(
+      Icons.donut_large_outlined,
+      size: 16,
+      color: on ? NColors.accent : NColors.muted,
+    ),
+    const SizedBox(width: 6),
+    Flexible(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            on ? 'Counts in monthly spend' : 'Left out of monthly spend',
+            style: TextStyle(
+              fontSize: 13,
+              color: on ? NColors.ink : NColors.muted,
+            ),
+          ),
+          if (why != null)
+            Text(why, style: TextStyle(fontSize: 11, color: NColors.muted)),
+        ],
+      ),
+    ),
+    const SizedBox(width: 6),
+    SizedBox(
+      height: 28,
+      child: FittedBox(
+        child: Switch(
+          key: const Key('countInSpend'),
+          value: on,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onChanged: onChanged,
+        ),
+      ),
+    ),
+  ],
+);
+
 /// What a new entry will count as, for the confirm card.
 Widget recurringHint(Recurring r) {
   return Padding(

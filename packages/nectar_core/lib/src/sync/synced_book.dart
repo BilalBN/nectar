@@ -149,6 +149,10 @@ class SyncedBook {
   void linkRecurring(String txnId, String? recurringId) =>
       _record('rlink:$txnId', recurringId == null ? null : {'r': recurringId});
 
+  /// Says whether an entry counts in monthly spend (null = Nectar decides).
+  void setInSpend(String txnId, bool? counts) =>
+      _record('spend:$txnId', counts == null ? null : {'v': counts});
+
   /// This device's name and Nectar version, so others can see it.
   void putDevice(String id, Map<String, Object?> info) =>
       _record('dev:$id', info);
@@ -238,6 +242,9 @@ class SyncedBook {
     }
     for (final e in book.recurringLinks.entries) {
       put('rlink:${e.key}', {'r': e.value});
+    }
+    for (final e in book.spendOverrides.entries) {
+      put('spend:${e.key}', {'v': e.value});
     }
     for (final e in book.devices.entries) {
       put('dev:${e.key}', e.value);
@@ -363,6 +370,10 @@ class SyncedBook {
         data == null
             ? b.recurringLinks.remove(id)
             : b.recurringLinks[id] = data['r'] as String;
+      case 'spend':
+        data == null
+            ? b.spendOverrides.remove(id)
+            : b.spendOverrides[id] = data['v'] as bool;
       case 'dev':
         data == null ? b.devices.remove(id) : b.devices[id] = data;
       case 'file':

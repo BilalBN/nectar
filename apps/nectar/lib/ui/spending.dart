@@ -69,6 +69,9 @@ class _SpendingPanelState extends State<SpendingPanel> {
 
   /// Investments (SIPs) shown as their own slice; off: spending only.
   var investments = true;
+
+  /// Show loan payoffs and entries switched out of monthly spend too.
+  var oneOffs = false;
   int? selected;
   var showAll = false;
 
@@ -191,7 +194,20 @@ class _SpendingPanelState extends State<SpendingPanel> {
       to,
       include: _include,
       withInvestments: investments,
+      withLeftOut: oneOffs,
     );
+    final leftOut = leftOutOfSpend(
+      b,
+      from,
+      to,
+      include: _include,
+      withInvestments: investments,
+    );
+    final leftTotal = leftOut.fold<Paise>(
+      0,
+      (t, x) => t + (x.type == TxnType.refund ? -x.amount : x.amount),
+    );
+    final counts = inSpendChecker(b);
     final invest = all
         .where((r) => r.category == investmentCategory)
         .firstOrNull;
@@ -214,6 +230,32 @@ class _SpendingPanelState extends State<SpendingPanel> {
     Color colorOf(int i) =>
         slices[i].$1 == investmentCategory ? investColor : sliceColor(i);
     final narrow = isNarrow(context);
+    final extraChips = [
+      FilterChip(
+        key: const Key('spendInvestments'),
+        avatar: Icon(Icons.trending_up, size: 16, color: investColor),
+        label: const Text('Investments'),
+        selected: investments,
+        showCheckmark: false,
+        onSelected: (v) => setState(() {
+          investments = v;
+          selected = null;
+        }),
+      ),
+      if (leftOut.isNotEmpty || oneOffs)
+        FilterChip(
+          key: const Key('spendOneOffs'),
+          avatar: Icon(Icons.call_split, size: 16, color: NColors.muted),
+          label: const Text('Loan payoffs'),
+          tooltip: 'Show loan payoffs and entries left out of monthly spend',
+          selected: oneOffs,
+          showCheckmark: false,
+          onSelected: (v) => setState(() {
+            oneOffs = v;
+            selected = null;
+          }),
+        ),
+    ];
 
     void open(int i) {
       final cat = slices[i].$1;
@@ -223,6 +265,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
       final list = [
         for (final t in b.txns)
           if ((isSpending(t) || (investments && isInvesting(t))) &&
+              (oneOffs || counts(t)) &&
               cats.contains(t.category ?? 'Uncategorised') &&
               _include(t.entity) &&
               !dateOnly(t.date).isBefore(from) &&
@@ -470,34 +513,14 @@ class _SpendingPanelState extends State<SpendingPanel> {
                     }),
                   ),
                 const SizedBox(width: 8),
-                FilterChip(
-                  key: const Key('spendInvestments'),
-                  avatar: Icon(Icons.trending_up, size: 16, color: investColor),
-                  label: const Text('Investments'),
-                  selected: investments,
-                  showCheckmark: false,
-                  onSelected: (v) => setState(() {
-                    investments = v;
-                    selected = null;
-                  }),
-                ),
+                ...extraChips,
               ],
             ),
           if (narrow) ...[
             const SizedBox(height: 6),
             Align(
               alignment: Alignment.centerLeft,
-              child: FilterChip(
-                key: const Key('spendInvestments'),
-                avatar: Icon(Icons.trending_up, size: 16, color: investColor),
-                label: const Text('Investments'),
-                selected: investments,
-                showCheckmark: false,
-                onSelected: (v) => setState(() {
-                  investments = v;
-                  selected = null;
-                }),
-              ),
+              child: Wrap(spacing: 8, runSpacing: 6, children: extraChips),
             ),
           ],
           const SizedBox(height: 8),
@@ -523,6 +546,31 @@ class _SpendingPanelState extends State<SpendingPanel> {
                 ],
               ),
               style: const TextStyle(fontSize: 13),
+            ),
+          ],
+          if (leftOut.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            InkWell(
+              key: const Key('leftOutLine'),
+              onTap: () => showEntries(
+                context,
+                s,
+                title: 'Left out of monthly spend',
+                txns: leftOut,
+                canMove: !narrow,
+              ),
+              child: Text(
+                oneOffs
+                    ? 'Includes ${money(leftTotal)} of loan payoffs and one-offs'
+                    : '${money(leftTotal)} left out: loan payoffs and one-offs '
+                          '(${leftOut.length} ${leftOut.length == 1 ? 'entry' : 'entries'})',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: NColors.muted,
+                  decoration: TextDecoration.underline,
+                  decorationColor: NColors.border,
+                ),
+              ),
             ),
           ],
           const SizedBox(height: 10),

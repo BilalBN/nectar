@@ -82,7 +82,31 @@ class NectarApp extends StatelessWidget {
         NColors.dark = dark;
         WidgetsBinding.instance.addPostFrameCallback((_) => _repaintAll());
       }
-      return child!;
+      // The lock and the app-switcher cover sit on top of the app rather
+      // than replacing it, so whatever is open and half-typed (even a
+      // dialog) is still there when you come back.
+      return ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          final ready = !state.loading && state.loadError == null;
+          final locked = ready && state.locked;
+          final covered = ready && !locked && state.covered;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              ExcludeFocus(
+                excluding: locked,
+                child: TickerMode(
+                  enabled: !locked && !covered,
+                  child: Offstage(offstage: locked || covered, child: child),
+                ),
+              ),
+              if (locked) LockScreen(state: state),
+              if (covered) const _Cover(),
+            ],
+          );
+        },
+      );
     },
     home: ListenableBuilder(
       listenable: state,
@@ -105,8 +129,6 @@ class NectarApp extends StatelessWidget {
             ),
           );
         }
-        if (state.locked) return LockScreen(state: state);
-        if (state.covered) return const _Cover();
         if (state.book == null) return Welcome(state: state);
         return isNarrow(context)
             ? PhoneShell(state: state)

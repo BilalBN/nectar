@@ -143,11 +143,45 @@ class _EntryEditorState extends State<EntryEditor> {
   /// "Counts as SIP 4th Set": the regular payment this new entry pays.
   Widget _countsAs() {
     final b = widget.state.book!;
-    if (b.recurring.isEmpty) return const SizedBox.shrink();
     final (t, _) = b.entryFromDraft(d, id: d.id ?? 'draft');
     if (t == null) return const SizedBox.shrink();
-    final r = recurringChoice(b, t, d.recurringId);
-    return r == null ? const SizedBox.shrink() : recurringHint(r);
+    final r = b.recurring.isEmpty ? null : recurringChoice(b, t, d.recurringId);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (r != null) recurringHint(r),
+        // A loan payoff is left out of monthly spend: say so where you
+        // can change it.
+        if (r == null && isLoanPayment(t))
+          Padding(padding: const EdgeInsets.only(top: 4), child: _spendRow(t)),
+      ],
+    );
+  }
+
+  /// Counts in monthly spend? Nectar's call until you flip it.
+  Widget _spendRow(Txn t) {
+    final b = widget.state.book!;
+    final def = isLoanPayment(t)
+        ? recurringChoice(b, t, d.recurringId) != null
+        : true;
+    final on = d.inSpend ?? def;
+    return spendSwitchRow(
+      on: on,
+      why: !on && d.inSpend == null
+          ? 'Paying off a loan: not this month\'s spending'
+          : null,
+      onChanged: (v) => setState(() => d.inSpend = v),
+    );
+  }
+
+  Widget _spendField() {
+    final (t, _) = widget.state.book!.entryFromDraft(d, id: d.id ?? 'draft');
+    if (t == null || !SpendSwitch.shows(t)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Align(alignment: Alignment.centerLeft, child: _spendRow(t)),
+    );
   }
 
   /// Phone: take a photo of the bill, attach it, and save.
@@ -406,6 +440,7 @@ class _EntryEditorState extends State<EntryEditor> {
                       if (!p.archived || p.id == d.partyId) p.id: p.name,
                   }, (v) => touch('party', () => d.partyId = v)),
                 ],
+                if (widget.attachNew) _spendField(),
                 const SizedBox(height: 16),
                 _willUpdate(),
                 if (issues.isNotEmpty) ...[

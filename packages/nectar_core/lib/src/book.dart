@@ -150,6 +150,10 @@ class NectarBook {
   /// amount, category, account and day.
   final Map<String, String> recurringLinks = {};
 
+  /// Entries you said do (true) or don't (false) count in monthly spend.
+  /// The rest follow [defaultInSpend].
+  final Map<String, bool> spendOverrides = {};
+
   /// Each syncing device, by id: its name and the Nectar version it runs.
   final Map<String, Map<String, Object?>> devices = {};
 

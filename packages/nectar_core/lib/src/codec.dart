@@ -251,6 +251,7 @@ Map<String, Object?> bookToJson(NectarBook b) => {
     'files': [for (final a in b.attachments) attachmentToJson(a)],
   if (b.devices.isNotEmpty) 'devices': b.devices,
   if (b.recurringLinks.isNotEmpty) 'recurringLinks': b.recurringLinks,
+  if (b.spendOverrides.isNotEmpty) 'spendOverrides': b.spendOverrides,
 };
 
 NectarBook bookFromJson(Map<String, Object?> j) {
@@ -323,6 +324,10 @@ NectarBook bookFromJson(Map<String, Object?> j) {
     ..recurringLinks.addAll({
       for (final e in ((j['recurringLinks'] as Map?) ?? const {}).entries)
         e.key as String: e.value as String,
+    })
+    ..spendOverrides.addAll({
+      for (final e in ((j['spendOverrides'] as Map?) ?? const {}).entries)
+        e.key as String: e.value as bool,
     })
     ..devices.addAll({
       for (final e in ((j['devices'] as Map?) ?? const {}).entries)

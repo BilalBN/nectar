@@ -27,6 +27,9 @@ double? recurringScore(Recurring r, Txn t) {
   final named = words.any(text.contains);
   final diff = (t.amount - r.amount).abs();
   final close = diff <= (r.amount * 0.1).round() + 100;
+  // Far off the usual amount (paying a whole loan off) is never the EMI,
+  // whatever its words say.
+  if (diff > r.amount ~/ 2 + 100) return null;
   final sameCategory =
       r.category != null &&
       t.category != null &&
@@ -171,26 +174,77 @@ enum RecurringState { paid, due, overdue, paused }
   );
 }
 
+/// Paying back a loan (category EMI and Loan).
+bool isLoanPayment(Txn t) =>
+    t.type == TxnType.repaid && t.category == 'EMI and Loan';
+
+bool _personal(Txn t) =>
+    t.entity == null ||
+    t.entity!.trim().isEmpty ||
+    normalizeName(t.entity!) == 'personal';
+
+/// Whether [t] counts in monthly spend when you haven't said. Everything
+/// does except paying off a loan beyond its regular EMI: that settles money
+/// borrowed earlier, so it isn't this month's spending.
+bool defaultInSpend(NectarBook b, Txn t) {
+  if (!isLoanPayment(t)) return true;
+  final saved = b.txns.any((x) => x.id == t.id);
+  return saved ? recurringFor(b, t) != null : recurringGuess(b, t) != null;
+}
+
+/// Whether [t] counts in monthly spend: what you said, else the default.
+bool inSpend(NectarBook b, Txn t) =>
+    b.spendOverrides[t.id] ?? defaultInSpend(b, t);
+
+/// [inSpend] for many entries, matching each month's regular payments once.
+bool Function(Txn) inSpendChecker(NectarBook b) {
+  final paid = <int, Set<String>>{};
+  return (t) {
+    final said = b.spendOverrides[t.id];
+    if (said != null) return said;
+    if (!isLoanPayment(t)) return true;
+    final ids = paid[t.date.year * 12 + t.date.month] ??= matchRecurringMonth(
+      b,
+      t.date.year,
+      t.date.month,
+    ).keys.toSet();
+    return ids.contains(t.id);
+  };
+}
+
 /// Everything going out of your pocket in a month: personal spending
 /// (expenses less refunds, plus loan EMIs repaid) and investments. Money
-/// moved between your own accounts doesn't count.
-({Paise spent, Paise invested}) totalOut(NectarBook b, int year, int month) {
-  var spent = 0, invested = 0;
+/// moved between your own accounts doesn't count, and neither do entries
+/// left out of monthly spend (loan payoffs, ones you switched off): their
+/// total is [leftOut].
+({Paise spent, Paise invested, Paise leftOut}) totalOut(
+  NectarBook b,
+  int year,
+  int month,
+) {
+  final counts = inSpendChecker(b);
+  var spent = 0, invested = 0, leftOut = 0;
   for (final t in b.txns) {
     if (t.date.year != year || t.date.month != month) continue;
-    final personal =
-        t.entity == null ||
-        t.entity!.trim().isEmpty ||
-        normalizeName(t.entity!) == 'personal';
-    if (!personal) continue;
+    if (!_personal(t)) continue;
     final sip = t.category == 'Investment and SIP';
+    final Paise v;
     if (t.type == TxnType.expense) {
-      sip ? invested += t.amount : spent += t.amount;
+      v = t.amount;
     } else if (t.type == TxnType.refund) {
-      sip ? invested -= t.amount : spent -= t.amount;
-    } else if (t.type == TxnType.repaid && t.category == 'EMI and Loan') {
-      spent += t.amount;
+      v = -t.amount;
+    } else if (isLoanPayment(t)) {
+      v = t.amount;
+    } else {
+      continue;
+    }
+    if (!counts(t)) {
+      leftOut += v;
+    } else if (sip && !isLoanPayment(t)) {
+      invested += v;
+    } else {
+      spent += v;
     }
   }
-  return (spent: spent, invested: invested);
+  return (spent: spent, invested: invested, leftOut: leftOut);
 }

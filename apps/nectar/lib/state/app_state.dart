@@ -241,8 +241,25 @@ class AppState extends ChangeNotifier {
     // Picked a regular payment (from the due list, its words, or by hand):
     // remember it, so the match never depends on guessing.
     if (pick) _synced!.linkRecurring(t.id, d.recurringId);
+    // Said whether it counts in monthly spend: kept only when it differs
+    // from what Nectar would decide.
+    if (d.inSpend != null) {
+      final def = defaultInSpend(
+        book!,
+        book!.txns.firstWhere((x) => x.id == t.id),
+      );
+      _synced!.setInSpend(t.id, d.inSpend == def ? null : d.inSpend);
+    }
     await _changed();
     return const [];
+  }
+
+  /// Says whether an entry counts in monthly spend (null = Nectar decides).
+  Future<void> setInSpend(String txnId, bool? counts) async {
+    final t = book!.txns.where((x) => x.id == txnId).firstOrNull;
+    if (t != null && counts == defaultInSpend(book!, t)) counts = null;
+    _synced!.setInSpend(txnId, counts);
+    await _changed();
   }
 
   // --------------------------------------------------- regular payments

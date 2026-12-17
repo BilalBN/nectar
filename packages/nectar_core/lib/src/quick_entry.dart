@@ -23,6 +23,9 @@ class Draft {
   String? partyId;
   String? recurringId;
 
+  /// Counts in monthly spend (null = let Nectar decide).
+  bool? inSpend;
+
   /// The id the entry will get, chosen early so a bill can be attached
   /// before it's saved. Null: one is picked on save.
   String? id;

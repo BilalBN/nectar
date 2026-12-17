@@ -108,7 +108,8 @@ class HomePage extends StatelessWidget {
         info:
             '${money(out.spent)} spent + ${money(out.invested)} invested. '
             'Money moved between your own accounts, like paying a card '
-            'bill, isn\'t counted twice.',
+            'bill, isn\'t counted twice.'
+            '${out.leftOut > 0 ? ' Left out: ${money(out.leftOut)} of loan payoffs and one-offs.' : ''}',
         footnote: limit == null || limit == 0
             ? Text('${moneyShort(out.invested)} of it invested')
             : SizedBox(
