@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar/state/app_state.dart';
+import 'package:nectar/ui/pages/settings_page.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import 'business_app_test.dart' show bookWithBusiness;
@@ -90,8 +91,18 @@ void main() {
     );
     state.go(Section.settings);
     await tester.pumpAndSettle();
+    // Settings is longer on a Mac (Sheets and voice settings): scroll to it.
     final panel = find.byKey(const Key('filesSettings'));
-    await tester.ensureVisible(panel);
+    await tester.scrollUntilVisible(
+      panel,
+      400,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     expect(find.text('Bills and files'), findsOneWidget);
     expect(find.text('0 files, all in Google Drive'), findsOneWidget);
