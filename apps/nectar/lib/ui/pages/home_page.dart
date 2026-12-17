@@ -63,6 +63,8 @@ class HomePage extends StatelessWidget {
         return c != 0 ? c : order[b.id]!.compareTo(order[a.id]!);
       });
     final limit = month.limit;
+    // Everything leaving your pocket this month: spending and investments.
+    final out = totalOut(book, today.year, today.month);
     final monthStart = DateTime.utc(today.year, today.month);
     final lastStart = DateTime.utc(today.year, today.month - 1);
     final lastEnd = DateTime.utc(today.year, today.month, 0);
@@ -99,17 +101,24 @@ class HomePage extends StatelessWidget {
         onTap: () => state.go(Section.cards),
       ),
       'spend' => _Num(
-        label: 'Personal spend',
-        value: money(month.personalSpend),
-        amount: month.personalSpend,
+        key: const Key('totalOutTile'),
+        label: 'Total out this month',
+        value: money(out.spent + out.invested),
+        amount: out.spent + out.invested,
+        info:
+            '${money(out.spent)} spent + ${money(out.invested)} invested. '
+            'Money moved between your own accounts, like paying a card '
+            'bill, isn\'t counted twice.',
         footnote: limit == null || limit == 0
-            ? const Text('No monthly limit set')
+            ? Text('${moneyShort(out.invested)} of it invested')
             : SizedBox(
                 height: 14,
                 child: Row(
                   children: [
                     Expanded(
-                      child: LimitBar(fraction: month.personalSpend / limit),
+                      child: LimitBar(
+                        fraction: (out.spent + out.invested) / limit,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Text('of ${moneyShort(limit)}', style: small),
@@ -436,8 +445,10 @@ class _Num {
     this.onTap,
     this.action,
     this.amount,
+    this.info,
   });
   final Key? key;
+  final String? info;
   final String label;
   final String value;
   final Paise? amount;
@@ -451,6 +462,7 @@ class _Num {
     label: label,
     value: value,
     amount: amount,
+    info: info,
     footnote: footnote,
     warn: warn,
     onTap: onTap,
@@ -693,7 +705,8 @@ class _DueSoon extends StatelessWidget {
         ..description = r.name
         ..category = r.category
         ..entity = r.entity
-        ..partyId = r.partyId;
+        ..partyId = r.partyId
+        ..recurringId = r.id;
     }
     await EntryEditor.show(
       context,

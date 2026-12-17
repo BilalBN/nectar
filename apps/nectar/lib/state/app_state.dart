@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import '../platform/problem_log.dart';
 import 'file_vault.dart';
 import 'sheets_sync.dart';
 
@@ -41,6 +42,7 @@ enum Section {
   accounts,
   cards,
   dues,
+  regular,
   claims,
   categories,
   review,
@@ -219,6 +221,11 @@ class AppState extends ChangeNotifier {
     final old = editingId == null
         ? null
         : book!.txns.where((x) => x.id == editingId).firstOrNull;
+    // A regular payment picked for it (from the due list, or its words):
+    // kept only when it truly fits, since "SIP" names every SIP set.
+    final pick = d.recurringId != null && old == null
+        ? recurringChoice(book!, t, d.recurringId)?.id == d.recurringId
+        : false;
     // Keep where an edited entry came from (sheet row, import).
     _synced!.putTxn(
       old == null
@@ -231,8 +238,30 @@ class AppState extends ChangeNotifier {
               business: old.business,
             ),
     );
+    // Picked a regular payment (from the due list, its words, or by hand):
+    // remember it, so the match never depends on guessing.
+    if (pick) _synced!.linkRecurring(t.id, d.recurringId);
     await _changed();
     return const [];
+  }
+
+  // --------------------------------------------------- regular payments
+
+  Future<void> saveRecurring(Recurring r) async {
+    _synced!.putRecurring(r);
+    await _changed();
+  }
+
+  Future<void> deleteRecurring(String id) async {
+    _synced!.deleteRecurring(id);
+    await _changed();
+  }
+
+  /// Says which regular payment an entry is ('' = none, null = let
+  /// Nectar match it).
+  Future<void> linkRecurring(String txnId, String? recurringId) async {
+    _synced!.linkRecurring(txnId, recurringId);
+    await _changed();
   }
 
   Txn _withOrigin(
@@ -1181,6 +1210,7 @@ class AppState extends ChangeNotifier {
       }
     } on SyncError catch (e) {
       syncError = e.message;
+      ProblemLog.instance.note('Sync', e.message);
       syncOffline = e.offline;
     } catch (e) {
       syncError = e.toString().contains('SecretBox')

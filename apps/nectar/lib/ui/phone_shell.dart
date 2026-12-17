@@ -10,6 +10,7 @@ import 'pages/cards_page.dart';
 import 'pages/categories_page.dart';
 import 'pages/claims_page.dart';
 import 'pages/dues_page.dart';
+import 'pages/regular_page.dart';
 import 'pages/home_page.dart';
 import 'pages/ledger_page.dart';
 import 'pages/review_page.dart';
@@ -136,6 +137,7 @@ class _PhoneShellState extends State<PhoneShell> {
       Section.ledger => LedgerPage(state: s),
       Section.cards => CardsPage(state: s),
       Section.dues => DuesPage(state: s),
+      Section.regular => RegularPage(state: s),
       _ when showingMore => _MoreMenu(
         state: s,
         onPick: (p) {
@@ -334,6 +336,7 @@ class _MoreMenu extends StatelessWidget {
                   Icons.account_balance_outlined,
                   'Accounts',
                 ),
+                item(Section.regular, Icons.event_repeat, 'Regular payments'),
                 item(Section.claims, Icons.receipt_long_outlined, 'Claims'),
                 item(
                   Section.categories,

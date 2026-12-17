@@ -157,6 +157,7 @@ Map<String, Object?> recurringToJson(Recurring r) => _clean({
   'category': r.category,
   'entity': r.entity,
   'party': r.partyId,
+  if (r.paused) 'paused': true,
 });
 
 Recurring recurringFromJson(Map<String, Object?> j) => Recurring(
@@ -170,6 +171,7 @@ Recurring recurringFromJson(Map<String, Object?> j) => Recurring(
   category: j['category'] as String?,
   entity: j['entity'] as String?,
   partyId: j['party'] as String?,
+  paused: j['paused'] as bool? ?? false,
 );
 
 Map<String, Object?> _rawToJson(RawEntry r) => _clean({
@@ -248,6 +250,7 @@ Map<String, Object?> bookToJson(NectarBook b) => {
   if (b.attachments.isNotEmpty)
     'files': [for (final a in b.attachments) attachmentToJson(a)],
   if (b.devices.isNotEmpty) 'devices': b.devices,
+  if (b.recurringLinks.isNotEmpty) 'recurringLinks': b.recurringLinks,
 };
 
 NectarBook bookFromJson(Map<String, Object?> j) {
@@ -317,6 +320,10 @@ NectarBook bookFromJson(Map<String, Object?> j) {
           ),
       },
     )
+    ..recurringLinks.addAll({
+      for (final e in ((j['recurringLinks'] as Map?) ?? const {}).entries)
+        e.key as String: e.value as String,
+    })
     ..devices.addAll({
       for (final e in ((j['devices'] as Map?) ?? const {}).entries)
         e.key as String: (e.value as Map).cast<String, Object?>(),

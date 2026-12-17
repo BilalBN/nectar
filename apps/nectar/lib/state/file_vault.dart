@@ -17,6 +17,7 @@ import 'package:macos_secure_bookmarks/macos_secure_bookmarks.dart';
 import 'package:nectar_core/nectar_core.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../platform/problem_log.dart';
 import 'app_state.dart';
 import 'sync_api.dart';
 
@@ -305,8 +306,10 @@ class FileVault extends ChangeNotifier {
         } on SyncError catch (e) {
           lastError = e.message;
           if (e.offline) break;
-        } catch (e) {
+          ProblemLog.instance.note('Files', e.message);
+        } catch (e, st) {
           lastError = '${a.name}: $e';
+          ProblemLog.instance.note('Files', e, st);
         } finally {
           busy.remove(id);
         }

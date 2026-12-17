@@ -221,8 +221,24 @@ void main() {
     });
 
     test('nothing beyond the window', () {
-      final b = sampleBook();
+      final b = sampleBook()
+        ..saveTxn(
+          txn(
+            TxnType.expense,
+            16100,
+            hdfcBank,
+            date: day(7),
+            description: 'i20',
+          ),
+        );
       expect(b.dueSoon(day(10), days: 3), isEmpty);
+    });
+
+    test('a payment whose day has passed shows as overdue until paid', () {
+      final b = sampleBook();
+      final emi = b.dueSoon(day(10), days: 3).single;
+      expect(emi.date, day(7));
+      expect(emi.recurringId, isNotNull);
     });
   });
 }

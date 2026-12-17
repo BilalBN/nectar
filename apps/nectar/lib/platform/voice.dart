@@ -9,6 +9,7 @@ import 'package:record/record.dart';
 import 'package:whisper_ggml/whisper_ggml.dart';
 
 import '../state/app_state.dart';
+import 'problem_log.dart';
 import '../ui/theme.dart';
 
 /// Voice works on the phone and the Mac, fully on the device: Whisper (the
@@ -112,6 +113,22 @@ class _VoiceSheetState extends State<_VoiceSheet> {
   DateTime? lastLoud;
   DateTime? startedAt;
 
+  /// The room's own noise, measured in the first half second, so soft
+  /// speech isn't taken for quiet.
+  final _room = <double>[];
+  double _speechAt = -32;
+
+  /// How long a pause ends it (null: only when you tap Done). Settings →
+  /// Voice.
+  int? get _stopAfterMs => switch (widget.state.pref('voiceStop')) {
+    'tap' => null,
+    '5' => 5000,
+    _ => 3000,
+  };
+
+  /// Seconds left before a pause ends it, shown as a countdown.
+  double? countdown;
+
   @override
   void initState() {
     super.initState();
@@ -138,6 +155,9 @@ class _VoiceSheetState extends State<_VoiceSheet> {
       words = '';
       heardSpeech = false;
       lastLoud = null;
+      countdown = null;
+      _room.clear();
+      _speechAt = -32;
     });
     model = await voiceModel();
     if (model == null) {
@@ -171,7 +191,7 @@ class _VoiceSheetState extends State<_VoiceSheet> {
           .onAmplitudeChanged(const Duration(milliseconds: 100))
           .listen(_onLevel);
       if (mounted) setState(() => phase = _Phase.listening);
-      limit = Timer(const Duration(seconds: 30), _done);
+      limit = Timer(const Duration(seconds: 60), _done);
     } catch (e) {
       _fail('Voice couldn\'t start ($e). You can still type the entry.');
     }
@@ -180,28 +200,51 @@ class _VoiceSheetState extends State<_VoiceSheet> {
   void _onLevel(Amplitude a) {
     if (!mounted || phase != _Phase.listening) return;
     final now = DateTime.now();
+    final since = now.difference(startedAt!).inMilliseconds;
     final l = ((a.current + 50) / 50).clamp(0.0, 1.0);
-    // Louder than a quiet room counts as speech.
-    if (a.current > -32) {
+    // The first half second: learn how loud the room is. Speech is clearly
+    // above that (at least 10 dB), however softly you talk.
+    if (since < 500) {
+      _room.add(a.current);
+    } else if (_room.isNotEmpty) {
+      final sorted = [..._room]..sort();
+      // The quieter end: talking straight away mustn't raise the bar.
+      final floor = sorted[sorted.length ~/ 4];
+      _speechAt = (floor + 10).clamp(-50.0, -30.0);
+      _room.clear();
+    }
+    if (since >= 500 && a.current > _speechAt) {
       heardSpeech = true;
       lastLoud = now;
     }
-    setState(() => level = l);
-    // Nothing at all for 8 seconds: stop and say so.
-    if (!heardSpeech && now.difference(startedAt!).inSeconds >= 8) {
-      _done();
-      return;
+    final stopAfter = _stopAfterMs;
+    double? left;
+    if (heardSpeech && lastLoud != null && stopAfter != null) {
+      final quiet = now.difference(lastLoud!).inMilliseconds;
+      // Show the countdown once you've been quiet for a second.
+      if (quiet > 1000) left = (stopAfter - quiet) / 1000;
+      if (quiet > stopAfter) {
+        _done();
+        return;
+      }
     }
-    // 1.5 seconds of quiet after speaking: done.
-    if (heardSpeech &&
-        lastLoud != null &&
-        now.difference(lastLoud!).inMilliseconds > 1500 &&
-        now.difference(startedAt!).inMilliseconds > 1500) {
-      _done();
-    }
+    setState(() {
+      level = l;
+      countdown = left;
+    });
+    // Nothing at all for 8 seconds: stop and say so (unless you said to
+    // stop only on Done).
+    if (!heardSpeech && stopAfter != null && since >= 8000) _done();
   }
 
+  /// "Keep listening": a pause doesn't end it this time.
+  void _keepListening() => setState(() {
+    lastLoud = DateTime.now();
+    countdown = null;
+  });
+
   void _fail(String why) {
+    ProblemLog.instance.note('Voice', why);
     if (!mounted) return;
     setState(() {
       phase = _Phase.problem;
@@ -291,7 +334,10 @@ class _VoiceSheetState extends State<_VoiceSheet> {
       _Phase.preparing => 'Getting ready…',
       _Phase.needsModel => 'Set up voice',
       _Phase.downloading => 'Downloading the voice model…',
-      _Phase.listening => 'Listening… it stops when you pause.',
+      _Phase.listening =>
+        _stopAfterMs == null
+            ? 'Listening… tap Done when you finish.'
+            : 'Listening… it stops when you pause.',
       _Phase.finishing => 'Writing it down…',
       _Phase.problem => 'Voice',
     };
@@ -360,9 +406,35 @@ class _VoiceSheetState extends State<_VoiceSheet> {
                       : (words.isEmpty ? NColors.muted : NColors.ink),
                 ),
               ),
+              if (listening && countdown != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: 180,
+                  child: LinearProgressIndicator(
+                    key: const Key('voiceCountdown'),
+                    value: (countdown! / (_stopAfterMs! / 1000)).clamp(0, 1),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Stopping in ${countdown!.ceil()}…',
+                  style: TextStyle(fontSize: 12, color: NColors.muted),
+                ),
+              ],
               if (listening) ...[
                 const SizedBox(height: 16),
-                FilledButton(onPressed: _done, child: const Text('Done')),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    if (countdown != null)
+                      OutlinedButton(
+                        key: const Key('keepListening'),
+                        onPressed: _keepListening,
+                        child: const Text('Keep listening'),
+                      ),
+                    FilledButton(onPressed: _done, child: const Text('Done')),
+                  ],
+                ),
               ],
             ],
           ],

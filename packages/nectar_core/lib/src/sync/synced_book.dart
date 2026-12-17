@@ -142,6 +142,13 @@ class SyncedBook {
   void putReview(ReviewItem r) => _record('review:${r.id}', _reviewToJson(r));
   void deleteReview(String id) => _record('review:$id', null);
 
+  void deleteRecurring(String id) => _record('recurring:$id', null);
+
+  /// Says which regular payment an entry counts as ('' = none; null =
+  /// let Nectar match it).
+  void linkRecurring(String txnId, String? recurringId) =>
+      _record('rlink:$txnId', recurringId == null ? null : {'r': recurringId});
+
   /// This device's name and Nectar version, so others can see it.
   void putDevice(String id, Map<String, Object?> info) =>
       _record('dev:$id', info);
@@ -228,6 +235,9 @@ class SyncedBook {
     }
     for (final a in book.attachments) {
       put('file:${a.id}', attachmentToJson(a));
+    }
+    for (final e in book.recurringLinks.entries) {
+      put('rlink:${e.key}', {'r': e.value});
     }
     for (final e in book.devices.entries) {
       put('dev:${e.key}', e.value);
@@ -349,6 +359,10 @@ class SyncedBook {
           (r) => r.id == id,
           data == null ? null : _reviewFromJson(id, data),
         );
+      case 'rlink':
+        data == null
+            ? b.recurringLinks.remove(id)
+            : b.recurringLinks[id] = data['r'] as String;
       case 'dev':
         data == null ? b.devices.remove(id) : b.devices[id] = data;
       case 'file':

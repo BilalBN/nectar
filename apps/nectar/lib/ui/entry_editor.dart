@@ -5,6 +5,7 @@ import 'package:nectar_core/nectar_core.dart';
 
 import '../state/app_state.dart';
 import 'attachments.dart';
+import 'pages/regular_page.dart';
 import 'form_sheet.dart';
 import 'format.dart';
 import 'theme.dart';
@@ -138,6 +139,16 @@ class _EntryEditorState extends State<EntryEditor> {
     check.remove(field);
     issues = issues.where((i) => i.field != field).toList();
   });
+
+  /// "Counts as SIP 4th Set": the regular payment this new entry pays.
+  Widget _countsAs() {
+    final b = widget.state.book!;
+    if (b.recurring.isEmpty) return const SizedBox.shrink();
+    final (t, _) = b.entryFromDraft(d, id: d.id ?? 'draft');
+    if (t == null) return const SizedBox.shrink();
+    final r = recurringChoice(b, t, d.recurringId);
+    return r == null ? const SizedBox.shrink() : recurringHint(r);
+  }
 
   /// Phone: take a photo of the bill, attach it, and save.
   Future<void> snapAndSave() async {
@@ -677,6 +688,7 @@ class _EntryEditorState extends State<EntryEditor> {
                 style: TextStyle(color: NColors.warn, fontSize: 13),
               ),
             ),
+          if (widget.attachNew) _countsAs(),
           if (widget.attachNew &&
               widget.state.book!.filesFor('txn:${d.id}').isNotEmpty) ...[
             const SizedBox(height: 12),

@@ -20,7 +20,8 @@ class CategoriesPage extends StatelessWidget {
     final today = state.today;
     final from = DateTime.utc(today.year, today.month);
     final monthSpend = {
-      for (final r in spendByCategory(b, from, today)) r.category: r.amount,
+      for (final r in spendByCategory(b, from, today, withInvestments: true))
+        r.category: r.amount,
     };
     final counts = <String, int>{};
     for (final t in b.txns) {

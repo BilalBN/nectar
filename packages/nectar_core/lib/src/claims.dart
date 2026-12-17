@@ -118,12 +118,13 @@ List<({String category, Paise amount, int count})> spendByCategory(
   DateTime from,
   DateTime to, {
   bool Function(String? entity)? include,
+  bool withInvestments = false,
 }) {
   final f = dateOnly(from), e = dateOnly(to);
   final sums = <String, Paise>{};
   final counts = <String, int>{};
   for (final t in book.txns) {
-    if (!isSpending(t)) continue;
+    if (!isSpending(t) && !(withInvestments && isInvesting(t))) continue;
     final d = dateOnly(t.date);
     if (d.isBefore(f) || d.isAfter(e)) continue;
     if (include != null && !include(t.entity)) continue;
@@ -159,6 +160,14 @@ List<({Txn txn, String to})> suggestCategoryChanges(NectarBook book) {
   out.sort((a, b) => b.txn.date.compareTo(a.txn.date));
   return out;
 }
+
+/// Money put into investments (SIPs): an expense under Investment and SIP,
+/// or its refund.
+bool isInvesting(Txn t) =>
+    t.category == investmentCategory &&
+    (t.type == TxnType.expense || t.type == TxnType.refund);
+
+const investmentCategory = 'Investment and SIP';
 
 /// Counts as spending: expenses and refunds (not SIP investments), and
 /// loan EMIs repaid.

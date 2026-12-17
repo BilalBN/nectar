@@ -423,10 +423,14 @@ class Recurring {
     this.category,
     this.entity,
     this.partyId,
+    this.paused = false,
   });
 
   final String id;
   final String name;
+
+  /// Optional words that point to it; amount, category, account and day
+  /// are usually enough (see recurring.dart).
   final List<String> matchWords;
   final Paise amount;
   final int dayOfMonth;
@@ -435,6 +439,33 @@ class Recurring {
   final String? category;
   final String? entity;
   final String? partyId;
+
+  /// Not expected for now: not shown as due.
+  final bool paused;
+
+  Recurring copyWith({
+    String? name,
+    List<String>? matchWords,
+    Paise? amount,
+    int? dayOfMonth,
+    String? accountId,
+    TxnType? type,
+    String? category,
+    String? entity,
+    bool? paused,
+  }) => Recurring(
+    id: id,
+    name: name ?? this.name,
+    matchWords: matchWords ?? this.matchWords,
+    amount: amount ?? this.amount,
+    dayOfMonth: dayOfMonth ?? this.dayOfMonth,
+    accountId: accountId ?? this.accountId,
+    type: type ?? this.type,
+    category: category ?? this.category,
+    entity: entity ?? this.entity,
+    partyId: partyId,
+    paused: paused ?? this.paused,
+  );
 }
 
 class Category {

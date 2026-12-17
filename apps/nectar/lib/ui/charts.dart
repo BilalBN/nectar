@@ -21,6 +21,10 @@ const sliceColors = [
 Color sliceColor(int i) =>
     i < sliceColors.length ? sliceColors[i] : NColors.border;
 
+/// Investments always get this, so they stand apart from spending.
+Color get investColor =>
+    NColors.dark ? const Color(0xFF9FB6FF) : const Color(0xFF3B4C9B);
+
 /// A ring chart. [values] are drawn clockwise from the top; tapping a slice
 /// calls [onTap] with its index.
 class DonutChart extends StatelessWidget {
@@ -31,9 +35,13 @@ class DonutChart extends StatelessWidget {
     this.center,
     this.selected,
     this.onTap,
+    this.colors,
   });
 
   final List<double> values;
+
+  /// One per value; default: [sliceColor] by position.
+  final List<Color>? colors;
   final double size;
   final Widget? center;
   final int? selected;
@@ -68,7 +76,7 @@ class DonutChart extends StatelessWidget {
               if (i != null) onTap!(i);
             },
       child: CustomPaint(
-        painter: _DonutPainter(values, selected),
+        painter: _DonutPainter(values, selected, colors),
         child: Center(child: center),
       ),
     ),
@@ -76,8 +84,9 @@ class DonutChart extends StatelessWidget {
 }
 
 class _DonutPainter extends CustomPainter {
-  _DonutPainter(this.values, this.selected);
+  _DonutPainter(this.values, this.selected, this.colors);
   final List<double> values;
+  final List<Color>? colors;
   final int? selected;
 
   @override
@@ -116,7 +125,11 @@ class _DonutPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = selected == i ? stroke + 4 : stroke
-          ..color = sliceColor(i).withValues(alpha: on ? 1 : 0.35),
+          ..color =
+              (colors != null && i < colors!.length
+                      ? colors![i]
+                      : sliceColor(i))
+                  .withValues(alpha: on ? 1 : 0.35),
       );
       start += sweep;
     }

@@ -1,5 +1,6 @@
 import 'business/model.dart';
 import 'companies.dart';
+import 'recurring.dart';
 import 'ids.dart';
 import 'import_personal_sheet.dart';
 import 'ledger.dart';
@@ -143,6 +144,11 @@ class NectarBook {
   /// Bills, invoices and other files attached to entries (records only;
   /// the files themselves live in Google Drive and on devices).
   final List<Attachment> attachments;
+
+  /// Entries you said count as a regular payment, by entry id → regular
+  /// payment id ('' = "not a regular payment"). Others are matched by
+  /// amount, category, account and day.
+  final Map<String, String> recurringLinks = {};
 
   /// Each syncing device, by id: its name and the Nectar version it runs.
   final Map<String, Map<String, Object?>> devices = {};
@@ -372,9 +378,15 @@ class NectarBook {
     }
 
     for (final r in recurring) {
-      final date = _nextDay(t, r.dayOfMonth);
+      if (r.paused) continue;
+      // This month's, if it isn't paid yet (even if its day has passed),
+      // else next month's.
+      var date = _clampDay(t.year, t.month, r.dayOfMonth);
+      if (recurringPaid(this, r, date.year, date.month) != null) {
+        date = _clampDay(t.year, t.month + 1, r.dayOfMonth);
+        if (recurringPaid(this, r, date.year, date.month) != null) continue;
+      }
       if (date.isAfter(end)) continue;
-      if (_loggedInMonth(r, date)) continue;
       out.add(
         DueItem(
           title: r.name,
@@ -387,16 +399,6 @@ class NectarBook {
     }
     out.sort((a, b) => a.date.compareTo(b.date));
     return out;
-  }
-
-  bool _loggedInMonth(Recurring r, DateTime month) {
-    final words = [for (final m in r.matchWords) normalizeName(m)];
-    return txns.any(
-      (x) =>
-          x.date.year == month.year &&
-          x.date.month == month.month &&
-          words.any((w) => normalizeName(x.description).contains(w)),
-    );
   }
 
   /// Most recent statement date on or before [today].
@@ -414,11 +416,6 @@ class NectarBook {
     var d = _clampDay(stmt.year, stmt.month, dueDay);
     if (!d.isAfter(stmt)) d = _clampDay(stmt.year, stmt.month + 1, dueDay);
     return d;
-  }
-
-  DateTime _nextDay(DateTime today, int day) {
-    final d = _clampDay(today.year, today.month, day);
-    return d.isBefore(today) ? _clampDay(today.year, today.month + 1, day) : d;
   }
 
   static DateTime _clampDay(int year, int month, int day) {

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import '../../platform/problem_log.dart';
 import '../../state/app_state.dart';
 import '../companies_panel.dart';
 import '../backup_dialogs.dart';
@@ -201,8 +202,27 @@ class SettingsPage extends StatelessWidget {
               if (voiceSupported)
                 row(
                   'Voice',
-                  'Speech is turned into text on this device by Whisper, in English. Your names (accounts, people, companies) help it spell them right.',
-                  Icon(Icons.mic_none, color: NColors.accent),
+                  'Speech is turned into text on this device by Whisper, in English. When it stops listening on its own:',
+                  DropdownButton<String>(
+                    key: const Key('voiceStop'),
+                    value: (state.pref('voiceStop') as String?) ?? '3',
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(
+                        value: '3',
+                        child: Text('After a 3 second pause'),
+                      ),
+                      DropdownMenuItem(
+                        value: '5',
+                        child: Text('After a 5 second pause'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'tap',
+                        child: Text('Only when I tap Done'),
+                      ),
+                    ],
+                    onChanged: (v) => state.setPref('voiceStop', v),
+                  ),
                 ),
             ],
           ),
@@ -288,6 +308,40 @@ class SettingsPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         CompaniesPanel(state: state),
+        const SizedBox(height: 16),
+        Panel(
+          key: const Key('problemLog'),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: [
+              Icon(Icons.bug_report_outlined, color: NColors.muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Problem log',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(
+                      ProblemLog.instance.lines.isEmpty
+                          ? 'Nothing has gone wrong on this device.'
+                          : '${ProblemLog.instance.lines.length} notes. Copy '
+                                'and paste to Claude when something looks wrong.',
+                      style: TextStyle(fontSize: 12, color: NColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                key: const Key('openProblemLog'),
+                onPressed: () => showProblemLog(context, state),
+                child: const Text('View'),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 16),
         Panel(
           key: const Key('about'),
@@ -401,4 +455,56 @@ class SettingsPage extends StatelessWidget {
     final v = evaluateArithmetic(c.text);
     await state.setMonthlyLimit(v == null ? null : rupeesToPaise(v));
   }
+}
+
+Future<void> showProblemLog(BuildContext context, AppState state) {
+  final log = ProblemLog.instance;
+  final text = [
+    'Nectar ${state.appVersion} · ${state.deviceName}',
+    ...log.lines,
+  ].join('\n');
+  return showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Problem log'),
+      content: SizedBox(
+        width: 560,
+        height: 360,
+        child: log.lines.isEmpty
+            ? const Center(
+                child: Text('Nothing has gone wrong on this device.'),
+              )
+            : SingleChildScrollView(
+                child: SelectableText(
+                  text,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                ),
+              ),
+      ),
+      actions: [
+        if (log.lines.isNotEmpty)
+          TextButton(
+            onPressed: () async {
+              await log.clear();
+              if (c.mounted) Navigator.pop(c);
+            },
+            child: const Text('Clear'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(c),
+          child: const Text('Close'),
+        ),
+        FilledButton.icon(
+          key: const Key('copyProblemLog'),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: text));
+            Navigator.pop(c);
+            showMessage(context, 'Copied. Paste it to Claude.');
+          },
+          icon: const Icon(Icons.copy, size: 16),
+          label: const Text('Copy'),
+        ),
+      ],
+    ),
+  );
 }

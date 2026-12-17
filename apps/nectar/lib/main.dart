@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'platform/problem_log.dart';
+
 import 'platform/device.dart';
 import 'state/app_state.dart';
 import 'state/store.dart';
@@ -17,10 +19,15 @@ import 'ui/widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final info = await PackageInfo.fromPlatform();
+  final version = '${info.version} (build ${info.buildNumber})';
+  ProblemLog.instance
+    ..version = version
+    ..watch();
+  await ProblemLog.instance.open();
   final state = AppState(
     await FileStore.open(),
     deviceName: thisDeviceName(),
-    appVersion: '${info.version} (build ${info.buildNumber})',
+    appVersion: version,
   );
   // Sync as soon as the app comes back to the front, and lock after a
   // while away. Phones cover the screen in the app switcher.

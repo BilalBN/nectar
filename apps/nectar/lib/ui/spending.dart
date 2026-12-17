@@ -66,6 +66,9 @@ class _SpendingPanelState extends State<SpendingPanel> {
   String? periodId = 'm0';
   SpendRange? custom;
   var scope = SpendScope.personal;
+
+  /// Investments (SIPs) shown as their own slice; off: spending only.
+  var investments = true;
   int? selected;
   var showAll = false;
 
@@ -182,16 +185,34 @@ class _SpendingPanelState extends State<SpendingPanel> {
     final s = widget.state;
     final b = s.book!;
     final (from, to) = range(s.today);
-    final rows = spendByCategory(b, from, to, include: _include);
-    final total = rows.fold<Paise>(0, (t, r) => t + r.amount);
-    // Eight biggest, the rest together.
+    final all = spendByCategory(
+      b,
+      from,
+      to,
+      include: _include,
+      withInvestments: investments,
+    );
+    final invest = all
+        .where((r) => r.category == investmentCategory)
+        .firstOrNull;
+    final rows = [
+      for (final r in all)
+        if (r.category != investmentCategory) r,
+    ];
+    final spent = rows.fold<Paise>(0, (t, r) => t + r.amount);
+    final invested = invest?.amount ?? 0;
+    final total = spent + invested;
+    // Eight biggest, the rest together; investments last, on their own.
     final top = rows.take(8).toList();
     final rest = rows.skip(8).fold<Paise>(0, (t, r) => t + r.amount);
     final slices = [
       for (final r in top) (r.category, r.amount, r.count),
       if (rest > 0)
         ('Other', rest, rows.skip(8).fold(0, (t, r) => t + r.count)),
+      if (invest != null) (invest.category, invest.amount, invest.count),
     ];
+    Color colorOf(int i) =>
+        slices[i].$1 == investmentCategory ? investColor : sliceColor(i);
     final narrow = isNarrow(context);
 
     void open(int i) {
@@ -201,7 +222,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
           : {cat};
       final list = [
         for (final t in b.txns)
-          if (isSpending(t) &&
+          if ((isSpending(t) || (investments && isInvesting(t))) &&
               cats.contains(t.category ?? 'Uncategorised') &&
               _include(t.entity) &&
               !dateOnly(t.date).isBefore(from) &&
@@ -213,6 +234,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
 
     final chart = DonutChart(
       values: [for (final x in slices) x.$2.toDouble()],
+      colors: [for (var i = 0; i < slices.length; i++) colorOf(i)],
       size: narrow ? 170 : 190,
       selected: selected,
       onTap: (i) {
@@ -226,7 +248,10 @@ class _SpendingPanelState extends State<SpendingPanel> {
             money(total),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
-          Text('spent', style: TextStyle(fontSize: 12, color: NColors.muted)),
+          Text(
+            invested > 0 ? 'total out' : 'spent',
+            style: TextStyle(fontSize: 12, color: NColors.muted),
+          ),
         ],
       ),
     );
@@ -251,7 +276,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
                     width: 10,
                     height: 10,
                     decoration: BoxDecoration(
-                      color: sliceColor(i),
+                      color: colorOf(i),
                       borderRadius: BorderRadius.circular(3),
                     ),
                   ),
@@ -269,7 +294,7 @@ class _SpendingPanelState extends State<SpendingPanel> {
                         const SizedBox(height: 3),
                         ShareBar(
                           fraction: total == 0 ? 0 : slices[i].$2 / total,
-                          color: sliceColor(i),
+                          color: colorOf(i),
                         ),
                       ],
                     ),
@@ -444,13 +469,62 @@ class _SpendingPanelState extends State<SpendingPanel> {
                       selected = null;
                     }),
                   ),
+                const SizedBox(width: 8),
+                FilterChip(
+                  key: const Key('spendInvestments'),
+                  avatar: Icon(Icons.trending_up, size: 16, color: investColor),
+                  label: const Text('Investments'),
+                  selected: investments,
+                  showCheckmark: false,
+                  onSelected: (v) => setState(() {
+                    investments = v;
+                    selected = null;
+                  }),
+                ),
               ],
             ),
+          if (narrow) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilterChip(
+                key: const Key('spendInvestments'),
+                avatar: Icon(Icons.trending_up, size: 16, color: investColor),
+                label: const Text('Investments'),
+                selected: investments,
+                showCheckmark: false,
+                onSelected: (v) => setState(() {
+                  investments = v;
+                  selected = null;
+                }),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Text(
             '${fullDate(from)} to ${fullDate(to)}',
             style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
+          if (total > 0) ...[
+            const SizedBox(height: 4),
+            Text.rich(
+              key: const Key('totalOut'),
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: 'Total out ${money(total)}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  TextSpan(
+                    text: investments
+                        ? ' = ${money(spent)} spent + ${money(invested)} invested'
+                        : ' (investments hidden)',
+                  ),
+                ],
+              ),
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
           const SizedBox(height: 10),
           if (narrow)
             Column(children: [chart, const SizedBox(height: 12), legend])

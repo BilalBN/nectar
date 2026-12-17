@@ -13,6 +13,7 @@ import 'pages/cards_page.dart';
 import 'pages/categories_page.dart';
 import 'pages/claims_page.dart';
 import 'pages/dues_page.dart';
+import 'pages/regular_page.dart';
 import 'pages/home_page.dart';
 import 'pages/ledger_page.dart';
 import 'pages/review_page.dart';
@@ -186,6 +187,7 @@ class _ShellState extends State<Shell> {
     Section.accounts => AccountsPage(state: s),
     Section.cards => CardsPage(state: s),
     Section.dues => DuesPage(state: s),
+    Section.regular => RegularPage(state: s),
     Section.claims => ClaimsPage(state: s),
     Section.categories => CategoriesPage(state: s),
     Section.review => ReviewPage(state: s),
@@ -381,6 +383,7 @@ class _Sidebar extends StatelessWidget {
             item(Section.accounts, 'Accounts', Icons.account_balance_outlined),
             item(Section.cards, 'Cards', Icons.credit_card_outlined),
             item(Section.dues, 'Dues', Icons.swap_horiz),
+            item(Section.regular, 'Regular payments', Icons.event_repeat),
             item(Section.claims, 'Claims', Icons.receipt_long_outlined),
             item(Section.categories, 'Categories', Icons.donut_large_outlined),
             item(

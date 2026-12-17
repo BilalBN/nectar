@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../txn_row.dart';
 import '../widgets.dart';
 import '../attachments.dart';
+import 'regular_page.dart';
 
 class LedgerPage extends StatefulWidget {
   const LedgerPage({super.key, required this.state});
@@ -263,6 +264,8 @@ class _LedgerPageState extends State<LedgerPage> {
       children: [
         if (t.type != TxnType.transfer)
           BusinessTagButton(state: state, txn: t, closeFirst: true),
+        const SizedBox(height: 8),
+        RecurringLink(state: state, txn: t),
         const SizedBox(height: 12),
         FilesStrip(state: state, owner: 'txn:${t.id}'),
       ],
@@ -449,6 +452,8 @@ class _Detail extends StatelessWidget {
               const SizedBox(height: 10),
               BusinessTagButton(state: state, txn: t),
             ],
+            const SizedBox(height: 8),
+            RecurringLink(state: state, txn: t),
             const SizedBox(height: 12),
             FilesStrip(state: state, owner: 'txn:${t.id}'),
             const SizedBox(height: 12),

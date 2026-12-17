@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../platform/google_sheets.dart';
+import '../platform/problem_log.dart';
 import 'app_state.dart';
 
 enum SheetBook { personal, tracker }
@@ -191,6 +192,7 @@ class SheetsSync extends ChangeNotifier {
     } catch (e) {
       error = 'Sync with Google Sheets failed: $e';
     } finally {
+      if (error != null) ProblemLog.instance.note('Google Sheets', error!);
       if (gen == _generation) {
         // A run that was stopped can't finish later and overwrite a newer one.
         _generation++;
