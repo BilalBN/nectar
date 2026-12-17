@@ -199,6 +199,28 @@ class SettingsPage extends StatelessWidget {
                     onChanged: (v) => state.setPref('lockAfter', v),
                   ),
                 ),
+              if (state.lockEnabled)
+                row(
+                  'Fingerprint prompt',
+                  'When you come back to a locked Nectar. It asks once at '
+                      'most; leaving Nectar closes it.',
+                  DropdownButton<String>(
+                    key: const Key('unlockAsk'),
+                    value: state.askOnOpen ? 'auto' : 'tap',
+                    underline: const SizedBox.shrink(),
+                    items: const [
+                      DropdownMenuItem(
+                        value: 'auto',
+                        child: Text('Ask straight away'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'tap',
+                        child: Text('When I tap Unlock'),
+                      ),
+                    ],
+                    onChanged: (v) => state.setPref('unlockAsk', v),
+                  ),
+                ),
               if (voiceSupported)
                 row(
                   'Voice',

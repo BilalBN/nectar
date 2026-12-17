@@ -189,12 +189,16 @@ void main() {
     final (state, _) = await startApp(tester, book: sampleBook(), size: phone);
     await state.setPref('lock', true);
     state.lockNow();
+    // It asks once Nectar has stayed in front a moment.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     // The platform check finishes outside the test's fake clock.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
     await tester.pumpAndSettle();
+    expect(state.autoAsked, isTrue);
     // No fingerprint or PIN set up in the test device: it opens.
     expect(state.locked, isFalse);
     expect(find.byType(NavigationBar), findsOneWidget);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -18,15 +19,45 @@ class LockScreen extends StatefulWidget {
 
 class _LockScreenState extends State<LockScreen> {
   bool asking = false;
+  Timer? _soon;
+  late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
-    // Opening the app, or coming back after it locked itself: you're here
-    // to get in, so ask right away. Locked with ⌘L: wait for Unlock.
-    if (!widget.state.lockedByHand) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
+    _life = AppLifecycleListener(
+      onResume: _maybeAsk,
+      onInactive: _hold,
+      onHide: _hold,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAsk());
+  }
+
+  /// Ask for the fingerprint by itself only once per lock, and only once
+  /// Nectar has stayed in front for a moment: flicking past it in the app
+  /// switcher doesn't ask. Locked with ⌘L, or set to wait: tap Unlock.
+  void _maybeAsk() {
+    final s = widget.state;
+    if (!mounted || asking || s.autoAsked || s.lockedByHand || !s.askOnOpen) {
+      return;
     }
+    final now = WidgetsBinding.instance.lifecycleState;
+    if (now != null && now != AppLifecycleState.resumed) return;
+    _soon?.cancel();
+    _soon = Timer(const Duration(milliseconds: 700), () {
+      if (!mounted || s.autoAsked) return;
+      s.autoAsked = true;
+      _unlock();
+    });
+  }
+
+  void _hold() => _soon?.cancel();
+
+  @override
+  void dispose() {
+    _soon?.cancel();
+    _life.dispose();
+    super.dispose();
   }
 
   Future<void> _unlock() async {
@@ -73,7 +104,7 @@ class _LockScreenState extends State<LockScreen> {
               ),
             ),
           ),
-          if (widget.state.lockedByHand) ...[
+          if (!asking) ...[
             const SizedBox(height: 8),
             Text(
               Platform.isAndroid || Platform.isIOS

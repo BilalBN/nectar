@@ -1092,6 +1092,14 @@ class AppState extends ChangeNotifier {
   /// True until unlocked after a restart, a time away, or Lock now.
   bool locked = false;
 
+  /// The lock screen asks for the fingerprint by itself at most once per
+  /// lock; after that it waits for Unlock.
+  bool autoAsked = false;
+
+  /// Ask for the fingerprint as soon as a locked Nectar is in front
+  /// (pref 'unlockAsk': 'auto', the default, or 'tap').
+  bool get askOnOpen => (_prefs['unlockAsk'] as String?) != 'tap';
+
   /// The fingerprint prompt itself sends the app to the background for a
   /// moment; that mustn't lock it again.
   bool authenticating = false;
@@ -1139,6 +1147,7 @@ class AppState extends ChangeNotifier {
     if (!lockEnabled) return;
     lockedByHand = byHand;
     locked = true;
+    autoAsked = false;
     notifyListeners();
   }
 
@@ -1190,6 +1199,7 @@ class AppState extends ChangeNotifier {
         clock().difference(away).inSeconds >= lockAfterMinutes * 60 &&
         book != null) {
       locked = true;
+      autoAsked = false;
       changed = true;
     }
     if (changed) notifyListeners();

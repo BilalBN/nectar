@@ -66,7 +66,9 @@ class AppLock {
       return await _auth.authenticate(
         localizedReason: 'Unlock Nectar',
         biometricOnly: false,
-        persistAcrossBackgrounding: true,
+        // Leaving Nectar cancels the prompt; it mustn't follow you into
+        // other apps or pop up again on its own when you come back.
+        persistAcrossBackgrounding: false,
       );
     } catch (_) {
       return false;
