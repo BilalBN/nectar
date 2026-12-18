@@ -13,6 +13,7 @@ import 'claim_bills.dart';
 
 import '../state/app_state.dart';
 import '../ui/format.dart';
+import '../ui/gather_bills.dart';
 import '../ui/widgets.dart';
 
 /// "Rs 1,234.50": the PDF's built-in font has no rupee sign.
@@ -226,8 +227,12 @@ Future<void> exportClaimsPdf(
     final pick = await _askBills(context, count);
     if (pick == null || !context.mounted) return;
     if (pick.include) {
+      // Every bill must be in the report: fetch any that aren't here yet.
+      if (!await gatherBills(context, state!, groups) || !context.mounted) {
+        return;
+      }
       showMessage(context, 'Adding $count ${count == 1 ? 'bill' : 'bills'}…');
-      bills = await billsFor(state!, groups, highQuality: pick.hq);
+      bills = await billsFor(state, groups, highQuality: pick.hq);
     }
   }
   final bytes = await buildClaimsPdf(
