@@ -106,6 +106,7 @@ Map<String, Object?> bizTagToJson(BizTag b) => _clean({
   'doc': b.docNo,
   'was': b.wasType?.name,
   'company': b.company,
+  'account': b.account,
 });
 
 BizTag bizTagFromJson(Map<String, Object?> j) => BizTag(
@@ -124,6 +125,7 @@ BizTag bizTagFromJson(Map<String, Object?> j) => BizTag(
       ? null
       : _enum(TxnType.values, j['was'], TxnType.lent),
   company: j['company'] as String?,
+  account: j['account'] as String?,
 );
 
 Txn txnFromJson(Map<String, Object?> j) => Txn(

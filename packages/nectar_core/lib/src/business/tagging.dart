@@ -12,6 +12,7 @@ import '../model.dart';
 import 'effective.dart';
 import 'model.dart';
 import '../money.dart';
+import 'transfers.dart';
 
 const businessCategory = 'Client or Vendor Payment';
 
@@ -811,15 +812,22 @@ void applySettle(NectarBook book, SettlePlan p) {
 
 /// Everything on the business side that needs you, worked out once.
 class BizTodo {
-  BizTodo._(this.groups, this.inbox);
+  BizTodo._(this.groups, this.inbox, this.transfers);
 
   factory BizTodo.of(NectarBook book) {
     final groups = settleGroups(book);
-    final busy = {for (final g in groups) ...g.bank.map((t) => t.id)};
-    return BizTodo._(groups, untaggedBusiness(book, exclude: busy));
+    final moves = transferTodos(book);
+    final busy = {
+      for (final g in groups) ...g.bank.map((t) => t.id),
+      for (final m in moves) ?m.match?.id,
+    };
+    return BizTodo._(groups, untaggedBusiness(book, exclude: busy), moves);
   }
 
   final List<SettleGroup> groups;
+
+  /// Business transfers into or out of a ledger account, not in the ledger.
+  final List<TransferTodo> transfers;
 
   /// Ledger entries that look like business and aren't tagged.
   final List<TagSuggestion> inbox;
@@ -836,5 +844,6 @@ class BizTodo {
       if (g.exact == null && !g.beforeLedger) g,
   ];
 
-  int get count => exact.length + differing.length + inbox.length;
+  int get count =>
+      exact.length + differing.length + inbox.length + transfers.length;
 }

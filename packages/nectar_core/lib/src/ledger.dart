@@ -131,6 +131,55 @@ class Ledger {
     );
   }
 
+  /// Every entry that changes what [partyId] and you owe each other, oldest
+  /// first, with the balance after each (positive: they owe you). Adds up
+  /// to [due].
+  List<DueLine> dueLines(String partyId) {
+    final p = parties.firstWhere((x) => x.id == partyId);
+    final hits = <(int, Txn, Paise)>[];
+    for (var i = 0; i < txns.length; i++) {
+      final change = _dueChange(p, txns[i]);
+      if (change != 0) hits.add((i, txns[i], change));
+    }
+    hits.sort((a, b) {
+      final d = a.$2.date.compareTo(b.$2.date);
+      return d != 0 ? d : a.$1.compareTo(b.$1);
+    });
+    var balance = p.openingTheyOwe - p.openingIOwe;
+    return [
+      for (final (_, t, change) in hits) DueLine(t, change, balance += change),
+    ];
+  }
+
+  /// How much [t] adds to what [p] owes you (negative: to what you owe).
+  /// The same rules as [due].
+  static Paise _dueChange(Party p, Txn t) {
+    final isParty = t.partyId == p.id;
+    switch (t.type) {
+      case TxnType.lent when isParty:
+        return t.amount;
+      case TxnType.gotBack when isParty:
+        return -t.amount;
+      case TxnType.borrowed when isParty:
+        return -t.amount;
+      case TxnType.repaid when isParty:
+        return t.amount;
+      case TxnType.expense when t.claim.isClaimable:
+        final entityMatch =
+            t.partyId == null &&
+            t.entity != null &&
+            normalizeName(t.entity!) == normalizeName(p.name);
+        return isParty || entityMatch ? t.amount : 0;
+      case TxnType.transfer when isParty && p.linkedAccountId != null:
+        var c = 0;
+        if (t.accountId == p.linkedAccountId) c -= t.amount;
+        if (t.toAccountId == p.linkedAccountId) c += t.amount;
+        return c;
+      default:
+        return 0;
+    }
+  }
+
   Paise get othersOweMe => parties
       .map((p) => due(p.id).net)
       .where((n) => n > 0)
@@ -189,6 +238,18 @@ class Ledger {
     final e = dateOnly(upTo);
     return txns.where((t) => !dateOnly(t.date).isAfter(e));
   }
+}
+
+/// One entry in a person's dues history.
+class DueLine {
+  DueLine(this.txn, this.change, this.balance);
+  final Txn txn;
+
+  /// Added to what they owe you (negative: to what you owe them).
+  final Paise change;
+
+  /// After this entry. Positive: they owe you.
+  final Paise balance;
 }
 
 class DueBalance {

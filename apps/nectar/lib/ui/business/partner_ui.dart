@@ -110,7 +110,7 @@ class _ReleaseState extends State<_Release> {
         if (partners.isEmpty)
           muted(
             'Set which companies bill clients for you first: Business → '
-            'GST and TDS → Bill clients for you.',
+            'GST and TDS → Companies that bill clients for you.',
           )
         else ...[
           LabeledPicker<String?>(
@@ -202,11 +202,15 @@ class PartnerTermsPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SectionTitle(
-          'Bill clients for you',
+          'Companies that bill clients for you',
           info:
-              'A company that invoices the client in its name and passes the '
-              'money on to you, after its fee and the TDS it cuts (e.g. '
-              'Antcep). Set its fee on each project.',
+              'Tick a company that sends the invoice to the client in its own '
+              'name, collects the money, and then passes your share on to '
+              'you after its fee and the TDS it cuts (for example Antcep). '
+              'Nectar then tracks what it has collected, what it still owes '
+              'you, and makes the account statement to send it. Set its fee '
+              'on each project. Leave a company unticked if you invoice '
+              'clients yourself under it.',
         ),
         Wrap(
           spacing: 8,

@@ -1595,8 +1595,9 @@ class _TransferEditorState extends State<_TransferEditor> {
   }
 
   Future<void> delete() async {
-    if (!await _confirm(context, 'Delete this transfer?')) return;
-    await widget.state.deleteBiz(t!);
+    final everywhere = await _confirmMoneyDelete(context, t!.id, 'transfer');
+    if (everywhere == null) return;
+    await widget.state.deleteBiz(t!, alsoLedger: everywhere);
     if (mounted) Navigator.of(context).pop();
   }
 

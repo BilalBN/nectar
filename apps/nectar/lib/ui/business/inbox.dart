@@ -39,6 +39,9 @@ Future<void> openTagEditor(
   switch (kind) {
     case BizTagKind.release:
       return showReleaseEditor(context, s, t, company: g.company);
+    case BizTagKind.transfer:
+      final rec = b.transfers.where((x) => x.id == id).firstOrNull;
+      return showTransferEditor(context, s, transfer: rec);
     case BizTagKind.vendorPayment:
       final line = b.line(g.lineId);
       final gst = g.gstPct != 0
@@ -113,6 +116,10 @@ String tagSummary(BusinessBook b, BizTag g) {
         'From ${b.project(g.projectId)?.client ?? 'client'}',
       BizTagKind.expense => 'Project expense',
       BizTagKind.release => 'From ${g.company ?? 'partner'}',
+      BizTagKind.transfer =>
+        g.account == null
+            ? 'Moved between your accounts'
+            : 'Moved with ${b.account(g.account)?.name ?? 'a business account'}',
     },
     ?b.project(g.projectId)?.code,
     ?b.line(g.lineId)?.item,
@@ -340,6 +347,83 @@ class ToTagPage extends StatelessWidget {
 
     final exact = todo.exact;
     final differing = todo.differing;
+
+    Widget moveRow(TransferTodo x) {
+      final t = x.transfer;
+      final m = x.match;
+      final p = s.book!.business.project(t.projectId);
+      return Padding(
+        key: Key('move-${t.id}'),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${bizAccountName(s.book!, t.fromId)} → '
+              '${bizAccountName(s.book!, t.toId)}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              [
+                shortDate(t.date),
+                moneyExact(t.amount),
+                ?p?.name,
+                if (m == null) 'not in your ledger yet',
+              ].join(' · '),
+              style: TextStyle(
+                fontSize: 13,
+                color: m == null ? NColors.warn : NColors.muted,
+              ),
+            ),
+            if (m != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  children: [
+                    const Chip2.quiet('Bank'),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        bankLine(m),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    Text(moneyExact(m.amount)),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton(
+                  key: Key('keepMove-${t.id}'),
+                  onPressed: () => s.keepTransfer(x),
+                  child: const Text('Keep on business side only'),
+                ),
+                if (m == null)
+                  FilledButton.tonal(
+                    key: Key('addMove-${t.id}'),
+                    onPressed: () => s.settleTransfer(x),
+                    child: const Text('Add to my ledger'),
+                  )
+                else
+                  FilledButton.tonal(
+                    key: Key('useMove-${t.id}'),
+                    onPressed: () => s.settleTransfer(x, use: true),
+                    child: const Text('Same money: use this entry'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
     return ListView(
       padding: bizPad(context),
       children: [
@@ -375,6 +459,13 @@ class ToTagPage extends StatelessWidget {
                   onPressed: s.settleAllExact,
                   child: Text('Use all ${exact.length}'),
                 ),
+        ),
+        section(
+          'Moved into or out of your ledger accounts',
+          'Money moved between a business account and one you keep in '
+              'Personal. Add it to your ledger once, or use the entry you '
+              'already typed, so your balance and the business side agree.',
+          [for (final x in todo.transfers) moveRow(x)],
         ),
         section(
           'Looks like business, not tagged yet',

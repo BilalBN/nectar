@@ -375,7 +375,8 @@ class _Sidebar extends StatelessWidget {
           const SizedBox(height: 12),
           if (state.businessMode) ...[
             for (final (p, label, icon) in bizNav) bizItem(p, label, icon),
-            item(Section.settings, 'Settings', Icons.settings_outlined),
+            // Stays in Business.
+            bizItem(BizSection.settings, 'Settings', Icons.settings_outlined),
           ] else ...[
             item(Section.home, 'Home', Icons.home_outlined),
             item(Section.ledger, 'Ledger', Icons.list_alt_outlined),

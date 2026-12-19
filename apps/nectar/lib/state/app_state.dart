@@ -22,6 +22,9 @@ enum BizSection {
   tax,
   accounts,
   toTag,
+
+  /// Settings, opened from the business side: you stay in Business.
+  settings,
 }
 
 /// How to settle a business payment whose ledger entry disagrees.
@@ -739,6 +742,7 @@ class AppState extends ChangeNotifier {
   /// in your ledger) is saved once, as a tagged ledger entry; company and
   /// third-party accounts keep business-only records.
   Future<void> saveBiz(Object record) async {
+    if (record is BizTransfer) return _saveTransfer(record);
     final id = switch (record) {
       VendorPayment() => record.id,
       ClientReceipt() => record.id,
@@ -804,6 +808,57 @@ class AppState extends ChangeNotifier {
     }
     _synced!.putTxn(_ledgerEntryFor(record, ledgerId, old));
     await _bizChanged();
+  }
+
+  /// Money moved between business accounts. When one side is in your
+  /// ledger, it's written down there once, tagged; otherwise it lives on
+  /// the business side.
+  Future<void> _saveTransfer(BizTransfer r) async {
+    final txnId = txnIdOf(r.id);
+    final old = txnId == null
+        ? null
+        : book!.txns.where((t) => t.id == txnId).firstOrNull;
+    if (old != null && old.business?.kind == BizTagKind.release) {
+      // Money from a billing partner: only its date and amount change here.
+      _synced!.putTxn(old.copyWith(date: r.date, amount: r.amount));
+      return _bizChanged();
+    }
+    final entry = r.date.isBefore(book!.startDate)
+        ? null
+        : ledgerEntryForTransfer(book!, r, id: old?.id ?? newId(), old: old);
+    if (entry == null) {
+      if (old != null) {
+        _synced!.putTxn(withoutBizTag(old));
+        _synced!.putBiz(r.copyWith(id: newId()));
+      } else {
+        _synced!.putBiz(r);
+      }
+      return _bizChanged();
+    }
+    if (txnId == null && book!.business.transfers.any((x) => x.id == r.id)) {
+      _synced!.deleteBiz(r);
+    }
+    _synced!.putTxn(entry);
+    await _bizChanged();
+  }
+
+  /// To tag: a business transfer goes into your ledger, as a new entry or
+  /// on the one you already typed ([use]).
+  Future<void> settleTransfer(TransferTodo x, {bool use = false}) async {
+    final t = x.transfer;
+    final entry = use && x.match != null
+        ? withBizTag(x.match!, transferTag(book!, t))
+        : ledgerEntryForTransfer(book!, t, id: newId());
+    if (entry == null) return;
+    _synced!.deleteBiz(t);
+    _synced!.putTxn(entry);
+    await _bizChanged();
+  }
+
+  /// To tag: this transfer stays only on the business side.
+  Future<void> keepTransfer(TransferTodo x) async {
+    book!.business.ignoredLinks.add(keepTransferKey(x.transfer));
+    await saveBizSettings();
   }
 
   Object _withId(Object r, String id) => switch (r) {
@@ -969,6 +1024,7 @@ class AppState extends ChangeNotifier {
       VendorPayment() => record.id,
       ClientReceipt() => record.id,
       ProjectExpense() => record.id,
+      BizTransfer() => record.id,
       _ => null,
     };
     final txnId = id == null ? null : txnIdOf(id);

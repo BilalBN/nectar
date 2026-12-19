@@ -91,6 +91,55 @@ void main() {
       expect(l.due(pot.id).status, 'I Owe');
       expect(l.iOweOthers, rupeesToPaise(2000));
     });
+
+    test('a person\'s history: every entry, oldest first, adding up', () {
+      final l = ledger([
+        txn(TxnType.gotBack, 500, hdfcBank, party: sajan, date: day(9)),
+        txn(TxnType.lent, 2000, hdfcBank, party: sajan, date: day(3)),
+        txn(TxnType.expense, 80, hdfcBank, party: sajan, date: day(4)),
+        txn(TxnType.borrowed, 300, hdfcBank, party: sajan, date: day(12)),
+        txn(TxnType.repaid, 100, hdfcBank, party: sajan, date: day(14)),
+        txn(TxnType.lent, 999, hdfcBank, party: pot, date: day(5)),
+        txn(
+          TxnType.expense,
+          690,
+          hdfcBank,
+          entity: 'CAX',
+          claim: Claim.toClaim,
+          date: day(6),
+        ),
+        txn(TxnType.transfer, 3000, friendBank, to: hdfcBank, party: pot),
+      ]);
+      final h = l.dueLines(sajan.id);
+      expect(
+        [for (final x in h) x.change],
+        [
+          rupeesToPaise(2000),
+          -rupeesToPaise(500),
+          -rupeesToPaise(300),
+          rupeesToPaise(100),
+        ],
+      );
+      expect(
+        [for (final x in h) x.balance],
+        [
+          rupeesToPaise(2000),
+          rupeesToPaise(1500),
+          rupeesToPaise(1200),
+          rupeesToPaise(1300),
+        ],
+      );
+      // Everyone's history ends where their dues are, opening included.
+      for (final p in allParties) {
+        final lines = l.dueLines(p.id);
+        final end = lines.isEmpty
+            ? p.openingTheyOwe - p.openingIOwe
+            : lines.last.balance;
+        expect(end, l.due(p.id).net, reason: p.name);
+      }
+      expect(l.dueLines(cax.id).single.change, rupeesToPaise(690));
+      expect(l.dueLines(pot.id).length, 2);
+    });
   });
 
   group('cards', () {

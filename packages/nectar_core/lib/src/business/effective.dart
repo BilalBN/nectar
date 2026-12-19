@@ -187,6 +187,33 @@ BusinessBook effectiveBusiness(NectarBook book) {
             notes: tag.milestone ?? t.description,
           ),
         );
+      case BizTagKind.transfer:
+        final String from, to;
+        if (t.type == TxnType.transfer) {
+          if (t.toAccountId == null) continue;
+          from = a;
+          to = ledgerBizId(t.toAccountId!);
+        } else {
+          if (tag.account == null) continue;
+          final other = acc(tag.account!);
+          final inward = t.type.isInflow;
+          from = inward ? other : a;
+          to = inward ? a : other;
+        }
+        used
+          ..add(from)
+          ..add(to);
+        transfers.add(
+          BizTransfer(
+            id: '$txnPrefix${t.id}',
+            date: t.date,
+            fromId: from,
+            toId: to,
+            amount: t.amount,
+            projectId: tag.projectId,
+            notes: tag.milestone,
+          ),
+        );
       case BizTagKind.expense:
         if (tag.projectId == null) continue;
         expenses.add(
