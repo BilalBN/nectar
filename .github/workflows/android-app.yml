@@ -1,0 +1,95 @@
+name: Android app build
+
+# Builds Nectar.apk on every pull request and on main. Download it from the
+# run's Summary page → Artifacts → Nectar-android.
+#
+# Signing: add these repository secrets once (Settings → Secrets and
+# variables → Actions), so every build can install over the last one:
+#   NECTAR_KEYSTORE_BASE64   base64 of nectar-release.jks
+#   NECTAR_STOREPASSWORD     its password
+#   NECTAR_KEYPASSWORD       the same password
+# Without them the APK is signed with a throwaway debug key.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Nectar.apk
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/nectar
+    steps:
+      - name: Free up disk space
+        # GitHub's machine comes with ~14 GB free, and the Android build
+        # (voice engine, PDF and media libraries) can run past that. These
+        # preinstalled tools aren't used here. The Android SDK stays; only
+        # its old NDKs and emulator go (NDK 29 is installed below).
+        working-directory: /
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /usr/local/lib/node_modules \
+            /opt/hostedtoolcache/CodeQL /usr/share/swift \
+            /usr/local/share/powershell /usr/local/share/chromium \
+            /usr/local/lib/android/sdk/ndk /usr/local/lib/android/sdk/emulator \
+            /usr/local/lib/android/sdk/system-images
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.NECTAR_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/nectar-release.jks"
+            echo "NECTAR_STOREFILE=$RUNNER_TEMP/nectar-release.jks" >> "$GITHUB_ENV"
+            echo "NECTAR_KEYALIAS=nectar" >> "$GITHUB_ENV"
+          else
+            echo "No signing secrets: using the debug key."
+          fi
+      - name: Voice model (Whisper base, English)
+        # Bundled so voice works offline from the first launch.
+        uses: actions/cache@v4
+        with:
+          path: apps/nectar/assets/models/ggml-base.en-q5_1.bin
+          key: whisper-ggml-base.en-q5_1
+      - name: Download the voice model if not cached
+        run: |
+          f=assets/models/ggml-base.en-q5_1.bin
+          if [ ! -s "$f" ]; then
+            curl -fL --retry 3 -o "$f" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin
+          fi
+          ls -lh "$f"
+      - name: Android NDK 29 (needed by the voice engine)
+        # NDK 29 is a release candidate, so its preview licence has to be
+        # accepted before Gradle can use it.
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "ndk;29.0.13113456" > /dev/null
+          ls "$ANDROID_HOME/ndk"
+      - run: flutter pub get
+      # Phones today are 64-bit ARM. One APK per chip keeps it small: the
+      # voice, PDF and media libraries would otherwise ship for every chip.
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64
+        env:
+          NECTAR_STOREPASSWORD: ${{ secrets.NECTAR_STOREPASSWORD }}
+          NECTAR_KEYPASSWORD: ${{ secrets.NECTAR_KEYPASSWORD }}
+      - run: cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/Nectar.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nectar-android
+          path: Nectar.apk
+          retention-days: 30

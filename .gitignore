@@ -13,3 +13,14 @@ pubspec_overrides.yaml
 *.csv
 *.ods
 exports/
+
+# Local-only checks and renders
+**/test/shots/
+**/*_private_test.dart
+
+# Android signing secrets (never commit)
+**/android/key.properties
+*.jks
+*.keystore
+# Whisper model: downloaded by CI, too big for git
+apps/nectar/assets/models/*.bin

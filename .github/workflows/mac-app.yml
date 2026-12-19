@@ -1,0 +1,68 @@
+name: Mac app build
+
+# Builds Nectar.app on every pull request and on main. Download it from the
+# run's Summary page → Artifacts → Nectar-macOS.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build Nectar.app
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/nectar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Voice model (Whisper base, English)
+        # Bundled so voice works offline from the first launch.
+        uses: actions/cache@v4
+        with:
+          path: apps/nectar/assets/models/ggml-base.en-q5_1.bin
+          key: whisper-ggml-base.en-q5_1
+      - name: Download the voice model if not cached
+        run: |
+          f=assets/models/ggml-base.en-q5_1.bin
+          if [ ! -s "$f" ]; then
+            curl -fL --retry 3 -o "$f" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin
+          fi
+          ls -lh "$f"
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build macos --release
+      - name: Check the app is complete
+        # A framework whose symlinks got flattened can't load
+        # ("Library not loaded: FlutterMacOS"), so check the structure.
+        run: |
+          cd build/macos/Build/Products/Release
+          ls -la Nectar.app/Contents/Frameworks/
+          for f in Nectar.app/Contents/Frameworks/*.framework; do
+            test -L "$f/Versions/Current" || { echo "::error::$f lost its symlinks"; ls -la "$f" "$f/Versions"; exit 1; }
+          done
+          codesign --verify --deep --strict --verbose=2 Nectar.app
+      - name: Start the app for 15 seconds
+        # Catches crashes at launch before you download it.
+        run: |
+          cd build/macos/Build/Products/Release
+          ./Nectar.app/Contents/MacOS/Nectar > launch.log 2>&1 &
+          PID=$!
+          sleep 15
+          if kill -0 $PID 2>/dev/null; then kill $PID; echo "Started fine"; else cat launch.log; echo "::error::Nectar quit at launch"; exit 1; fi
+      - name: Pack as a disk image
+        # A .dmg keeps the app exactly as built, however the download is unzipped.
+        run: |
+          mkdir -p dmg && cp -R build/macos/Build/Products/Release/Nectar.app dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname Nectar -srcfolder dmg -ov -format UDZO "$GITHUB_WORKSPACE/Nectar.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nectar-macOS
+          path: Nectar.dmg
+          retention-days: 30
