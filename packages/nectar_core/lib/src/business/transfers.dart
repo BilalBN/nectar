@@ -89,6 +89,11 @@ Txn? ledgerEntryForTransfer(
   );
 }
 
+/// Tags an entry you already typed as [t]: nothing else on it changes, so
+/// a debt recorded on it (a transfer with a person) stays a debt.
+Txn tagAsTransfer(NectarBook book, Txn entry, BizTransfer t) =>
+    entry.copyWith(business: transferTag(book, t));
+
 /// A business-only transfer that touches your ledger and isn't in it yet,
 /// with the ledger entry that's probably the same money, if there is one.
 class TransferTodo {

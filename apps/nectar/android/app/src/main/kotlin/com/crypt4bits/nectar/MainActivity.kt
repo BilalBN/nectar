@@ -1,8 +1,10 @@
 package com.crypt4bits.nectar
 
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.os.Build
+import android.provider.MediaStore
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,6 +20,23 @@ class MainActivity : FlutterFragmentActivity() {
         // (9 and newer) turns them into JPEG for the claims report.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nectar/photo")
             .setMethodCallHandler { call, result ->
+                if (call.method == "saveToGallery") {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val name = call.argument<String>("name") ?: "bill.jpg"
+                    if (bytes == null || Build.VERSION.SDK_INT < 29) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    thread {
+                        val ok = try {
+                            saveToGallery(bytes, name)
+                        } catch (e: Exception) {
+                            false
+                        }
+                        runOnUiThread { result.success(ok) }
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "toJpeg") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -38,6 +57,33 @@ class MainActivity : FlutterFragmentActivity() {
                     runOnUiThread { result.success(out) }
                 }
             }
+    }
+
+    // A copy of a bill photo taken in Nectar, in Pictures/Nectar, so the
+    // phone's gallery has it too. Android 10 and newer need no permission.
+    private fun saveToGallery(bytes: ByteArray, name: String): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return false
+        val lower = name.lowercase()
+        val mime = when {
+            lower.endsWith(".png") -> "image/png"
+            lower.endsWith(".heic") || lower.endsWith(".heif") -> "image/heic"
+            lower.endsWith(".webp") -> "image/webp"
+            else -> "image/jpeg"
+        }
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, mime)
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Nectar")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = contentResolver
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return false
+        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+        values.clear()
+        values.put(MediaStore.Images.Media.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        return true
     }
 
     private fun toJpeg(bytes: ByteArray, maxSide: Int, quality: Double): ByteArray? {

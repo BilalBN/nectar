@@ -109,9 +109,10 @@ void main() {
     expect(todo.transfers.single.match!.id, 'mine');
     // Not asked about twice.
     expect(todo.inbox.where((s) => s.txn.id == 'mine'), isEmpty);
-    final tagged = withBizTag(
+    final tagged = tagAsTransfer(
+      book,
       todo.transfers.single.match!,
-      transferTag(book, todo.transfers.single.transfer),
+      todo.transfers.single.transfer,
     );
     expect(tagged.description, 'IBM money via Sree');
     expect(tagged.business!.account, 'bacc-sree');
@@ -184,5 +185,49 @@ void main() {
       keepTransferKey(book.business.transfers.last),
     );
     expect(transferTodos(book), isEmpty);
+  });
+
+  test('using a debt entry keeps it a debt', () {
+    final book = sample();
+    book.parties.add(
+      Party(id: 'pot', name: 'Business Pot', linkedAccountId: 'nis'),
+    );
+    book.business.transfers
+      ..clear()
+      ..add(
+        BizTransfer(
+          id: 'x5',
+          date: d(10, 5),
+          fromId: 'bacc-nis',
+          toId: ledgerBizId('hdfc'),
+          amount: r(60000),
+        ),
+      );
+    book.txns.add(
+      Txn(
+        id: 'took',
+        date: d(10, 5),
+        type: TxnType.transfer,
+        amount: r(60000),
+        accountId: 'nis',
+        toAccountId: 'hdfc',
+        description: 'Took from Business Pot',
+        partyId: 'pot',
+      ),
+    );
+    final before = book.ledger.due('pot').net;
+    final todo = transferTodos(book).single;
+    expect(todo.match!.id, 'took');
+    final tagged = tagAsTransfer(book, todo.match!, todo.transfer);
+    book.txns[book.txns.indexWhere((t) => t.id == 'took')] = tagged;
+    book.business.transfers.clear();
+    expect(tagged.type, TxnType.transfer);
+    expect(tagged.category, isNull);
+    expect(tagged.partyId, 'pot');
+    expect(book.ledger.due('pot').net, before);
+    expect(before, -r(60000));
+    final eff = effectiveBusiness(book).transfers.single;
+    expect(eff.fromId, ledgerBizId('nis'));
+    expect(eff.toId, ledgerBizId('hdfc'));
   });
 }

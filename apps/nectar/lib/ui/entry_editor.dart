@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import '../platform/gallery.dart';
 import '../state/app_state.dart';
 import 'attachments.dart';
 import 'pages/regular_page.dart';
@@ -191,11 +192,9 @@ class _EntryEditorState extends State<EntryEditor> {
       requestFullMetadata: false,
     );
     if (shot == null || !mounted) return;
-    await widget.state.files.add(
-      'txn:${d.id}',
-      shot.name,
-      await shot.readAsBytes(),
-    );
+    final bytes = await shot.readAsBytes();
+    await widget.state.files.add('txn:${d.id}', shot.name, bytes);
+    await keepInGallery(widget.state, bytes);
     await save();
   }
 

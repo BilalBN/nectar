@@ -847,7 +847,7 @@ class AppState extends ChangeNotifier {
   Future<void> settleTransfer(TransferTodo x, {bool use = false}) async {
     final t = x.transfer;
     final entry = use && x.match != null
-        ? withBizTag(x.match!, transferTag(book!, t))
+        ? tagAsTransfer(book!, x.match!, t)
         : ledgerEntryForTransfer(book!, t, id: newId());
     if (entry == null) return;
     _synced!.deleteBiz(t);
@@ -1155,6 +1155,9 @@ class AppState extends ChangeNotifier {
   /// Ask for the fingerprint as soon as a locked Nectar is in front
   /// (pref 'unlockAsk': 'auto', the default, or 'tap').
   bool get askOnOpen => (_prefs['unlockAsk'] as String?) != 'tap';
+
+  /// Bill photos taken in Nectar also go to the phone's gallery.
+  bool get galleryCopy => (_prefs['galleryCopy'] as bool?) ?? true;
 
   /// The fingerprint prompt itself sends the app to the background for a
   /// moment; that mustn't lock it again.
