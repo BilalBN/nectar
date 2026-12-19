@@ -251,33 +251,7 @@ class _LedgerPageState extends State<LedgerPage> {
     );
   }
 
-  Future<void> _edit(Txn t) => EntryEditor.show(
-    context,
-    state: state,
-    draft: state.draftFromTxn(t),
-    title: 'Edit entry',
-    onSave: (d) => state.saveDraft(d, editingId: t.id),
-    onDelete: () => state.deleteTxn(t.id),
-    footer: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (t.type != TxnType.transfer)
-          BusinessTagButton(state: state, txn: t, closeFirst: true),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 16,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            RecurringLink(state: state, txn: t),
-            SpendSwitch(state: state, txn: t),
-          ],
-        ),
-        const SizedBox(height: 12),
-        FilesStrip(state: state, owner: 'txn:${t.id}'),
-      ],
-    ),
-  );
+  Future<void> _edit(Txn t) => editEntry(context, state, t);
 
   Widget _filters(NectarBook b, bool narrow) {
     Widget drop<T>(
@@ -496,3 +470,34 @@ class _Detail extends StatelessWidget {
     );
   }
 }
+
+/// Opens a saved entry to change it, with its business tag, regular
+/// payment, monthly-spend switch and bills.
+Future<void> editEntry(BuildContext context, AppState state, Txn t) =>
+    EntryEditor.show(
+      context,
+      state: state,
+      draft: state.draftFromTxn(t),
+      title: 'Edit entry',
+      onSave: (d) => state.saveDraft(d, editingId: t.id),
+      onDelete: () => state.deleteTxn(t.id),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (t.type != TxnType.transfer)
+            BusinessTagButton(state: state, txn: t, closeFirst: true),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              RecurringLink(state: state, txn: t),
+              SpendSwitch(state: state, txn: t),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FilesStrip(state: state, owner: 'txn:${t.id}'),
+        ],
+      ),
+    );

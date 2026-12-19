@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../state/app_state.dart';
 import '../editors.dart';
 import '../format.dart';
+import '../party_history.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -56,8 +57,7 @@ class _DuesPageState extends State<DuesPage> {
               for (final d in shown)
                 InkWell(
                   key: Key('party-${d.party.id}'),
-                  onTap: () =>
-                      showPartyEditor(context, widget.state, party: d.party),
+                  onTap: () => showPartyHistory(context, widget.state, d.party),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -129,7 +129,8 @@ class _DuesPageState extends State<DuesPage> {
         Padding(
           padding: EdgeInsets.only(top: 10),
           child: Text(
-            'Tap a name to rename it or change its opening amounts.',
+            'Tap a name to see every entry with them. Edit there to rename '
+            'or change opening amounts.',
             style: TextStyle(fontSize: 12, color: NColors.muted),
           ),
         ),
