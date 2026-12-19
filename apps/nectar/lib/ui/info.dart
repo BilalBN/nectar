@@ -6,16 +6,38 @@ import 'package:nectar_core/nectar_core.dart';
 import 'format.dart';
 import 'theme.dart';
 
-/// An (i): hover on the Mac, tap on the phone.
+/// An (i): hover on the Mac shows the explanation; a click or tap opens it
+/// in a small box, the same on the Mac and the phone.
 class InfoDot extends StatelessWidget {
-  const InfoDot(this.text, {super.key, this.size = 15});
+  const InfoDot(this.text, {super.key, this.size = 15, this.title});
   final String text;
   final double size;
+
+  /// Heading for the box (e.g. the section name).
+  final String? title;
+
+  Future<void> _open(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      key: const Key('infoBox'),
+      title: title == null ? null : Text(title!),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Text(text, style: const TextStyle(fontSize: 14, height: 1.4)),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Got it'),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => Tooltip(
     message: text,
-    triggerMode: TooltipTriggerMode.tap,
+    triggerMode: TooltipTriggerMode.longPress,
     showDuration: const Duration(seconds: 8),
     waitDuration: const Duration(milliseconds: 250),
     preferBelow: true,
@@ -26,7 +48,15 @@ class InfoDot extends StatelessWidget {
       color: NColors.tooltipBg,
       borderRadius: BorderRadius.circular(8),
     ),
-    child: Icon(Icons.info_outline, size: size, color: NColors.muted),
+    child: InkResponse(
+      onTap: () => _open(context),
+      radius: size + 4,
+      child: Padding(
+        // A bigger spot to hit than the icon itself.
+        padding: const EdgeInsets.all(4),
+        child: Icon(Icons.info_outline, size: size, color: NColors.muted),
+      ),
+    ),
   );
 }
 

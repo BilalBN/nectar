@@ -486,10 +486,14 @@ class TaxPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         const SectionTitle(
-          'Registered for GST',
+          'Companies with a GST number',
           info:
-              'For these, GST on vendor bills comes back as input credit. For '
-              'the others it\'s a cost of the project.',
+              'Tick each of your companies that is registered for GST (has a '
+              'GSTIN). For these, the GST you pay on vendor bills is taken off '
+              'the GST you collect from clients, so you only pay the '
+              'difference ("GST to pay" above). For a company without a GST '
+              'number, the GST on its vendor bills is just part of what the '
+              'project costs, and it collects no GST.',
         ),
         const SizedBox(height: 8),
         Wrap(

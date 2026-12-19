@@ -306,7 +306,10 @@ class SectionTitle extends StatelessWidget {
                   ),
                 ),
               ),
-              if (info != null) ...[const SizedBox(width: 6), InfoDot(info!)],
+              if (info != null) ...[
+                const SizedBox(width: 2),
+                InfoDot(info!, title: text),
+              ],
             ],
           ),
         ),
