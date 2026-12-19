@@ -847,7 +847,7 @@ class AppState extends ChangeNotifier {
   Future<void> settleTransfer(TransferTodo x, {bool use = false}) async {
     final t = x.transfer;
     final entry = use && x.match != null
-        ? withBizTag(x.match!, transferTag(book!, t))
+        ? tagAsTransfer(book!, x.match!, t)
         : ledgerEntryForTransfer(book!, t, id: newId());
     if (entry == null) return;
     _synced!.deleteBiz(t);
