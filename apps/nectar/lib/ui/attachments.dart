@@ -11,7 +11,9 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../state/app_state.dart';
+import '../state/file_vault.dart';
 import 'business/common.dart' show muted;
+import 'format.dart';
 import 'info.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -404,10 +406,22 @@ class FilesSettings extends StatelessWidget {
                   'compressed (without losing anything) and encrypted, and '
                   'are deleted from it once the Mac has them.',
             ),
-            Text(
-              '${all.length} ${all.length == 1 ? 'file' : 'files'}'
-              '${waiting == 0 ? ', all in Google Drive' : ', $waiting not in Google Drive yet'}',
-              style: const TextStyle(fontSize: 13),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${all.length} ${all.length == 1 ? 'file' : 'files'}'
+                    '${waiting == 0 ? ', all in Google Drive' : ', $waiting not in Google Drive yet'}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                if (waiting > 0)
+                  TextButton(
+                    key: const Key('showWaiting'),
+                    onPressed: () => showWaitingFiles(context, state),
+                    child: const Text('See which'),
+                  ),
+              ],
             ),
             if (v.lastError != null) ...[
               const SizedBox(height: 6),
@@ -478,22 +492,164 @@ class FilesSettings extends StatelessWidget {
                 ],
               ),
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('moveFilesNow'),
-                onPressed: v.running
-                    ? null
-                    : () async {
-                        await state.syncNow();
-                        await v.process();
-                      },
-                icon: const Icon(Icons.sync, size: 16),
-                label: Text(v.running ? 'Moving files…' : 'Move files now'),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: muted(
+                    'Files move by themselves after each sync while Nectar is '
+                    'open on both devices. Nothing to press.',
+                    size: 12,
+                  ),
+                ),
+                TextButton.icon(
+                  key: const Key('moveFilesNow'),
+                  onPressed: v.running
+                      ? null
+                      : () async {
+                          await state.syncNow();
+                          await v.process();
+                        },
+                  icon: const Icon(Icons.sync, size: 16),
+                  label: Text(v.running ? 'Checking…' : 'Check now'),
+                ),
+              ],
             ),
           ],
         ),
+      );
+    },
+  );
+}
+
+/// The files not in Google Drive yet, where each one is, and what it's
+/// waiting for. A copy that was lost can be attached again.
+Future<void> showWaitingFiles(BuildContext context, AppState s) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _WaitingFiles(state: s),
+    );
+
+class _WaitingFiles extends StatelessWidget {
+  const _WaitingFiles({required this.state});
+  final AppState state;
+
+  String _onEntry(Attachment a) {
+    final id = a.owner.startsWith('txn:') ? a.owner.substring(4) : null;
+    final t = id == null
+        ? null
+        : state.book!.txns.where((x) => x.id == id).firstOrNull;
+    if (t == null) return 'On a business record';
+    return '${shortDate(t.date)} · ${t.description} · ${moneyExact(t.amount)}';
+  }
+
+  String _why(FileWhere w) {
+    final mac = state.files.keepsDrive;
+    return switch (w) {
+      FileWhere.inDrive => 'In Google Drive',
+      FileWhere.onServer =>
+        mac
+            ? 'On the server: this Mac saves it on the next sync'
+            : 'Sent. The Mac saves it to Drive next time Nectar is open there',
+      FileWhere.here => 'On this device: it goes up on the next sync',
+      FileWhere.elsewhere =>
+        mac
+            ? 'Still on your phone: open Nectar there and it comes across. '
+                  'If the phone lost it (Nectar reinstalled), attach the '
+                  'original again.'
+            : 'Not on this phone and never sent. If Nectar was reinstalled '
+                  'here, this copy was lost: attach the original again.',
+    };
+  }
+
+  Future<void> _again(BuildContext context, Attachment a) async {
+    final f = await openFile();
+    if (f == null) return;
+    await state.files.replace(a, f.name, await f.readAsBytes());
+    if (context.mounted) showMessage(context, 'Attached ${f.name} again');
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state, state.files]),
+    builder: (context, _) {
+      final waiting = [
+        for (final a in state.book!.attachments)
+          if (!a.inDrive) a,
+      ];
+      return AlertDialog(
+        key: const Key('waitingFiles'),
+        title: Text(
+          waiting.isEmpty
+              ? 'All in Google Drive'
+              : '${waiting.length} not in Google Drive yet',
+        ),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final a in waiting)
+                  FutureBuilder<FileWhere>(
+                    key: Key('waiting-${a.id}'),
+                    future: state.files.where(a),
+                    builder: (context, snap) {
+                      final w = snap.data;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              a.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            muted(_onEntry(a), size: 12),
+                            if (w != null) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                _why(w),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: w == FileWhere.elsewhere
+                                      ? NColors.warn
+                                      : NColors.muted,
+                                ),
+                              ),
+                              if (w == FileWhere.elsewhere)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton.icon(
+                                    key: Key('reattach-${a.id}'),
+                                    onPressed: () => _again(context, a),
+                                    icon: const Icon(
+                                      Icons.attach_file,
+                                      size: 16,
+                                    ),
+                                    label: const Text('Attach again'),
+                                  ),
+                                ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
       );
     },
   );

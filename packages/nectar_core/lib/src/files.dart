@@ -99,6 +99,9 @@ class Attachment {
 
   Attachment copyWith({
     String? owner,
+    String? name,
+    int? size,
+    String? sha256,
     Packing? packing,
     int? packedSize,
     String? drivePath,
@@ -108,9 +111,9 @@ class Attachment {
   }) => Attachment(
     id: id,
     owner: owner ?? this.owner,
-    name: name,
-    size: size,
-    sha256: sha256,
+    name: name ?? this.name,
+    size: size ?? this.size,
+    sha256: sha256 ?? this.sha256,
     added: added,
     packing: packing ?? this.packing,
     packedSize: packedSize ?? this.packedSize,

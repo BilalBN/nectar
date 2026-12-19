@@ -21,6 +21,21 @@ import '../platform/problem_log.dart';
 import 'app_state.dart';
 import 'sync_api.dart';
 
+/// Where a file is, seen from one device.
+enum FileWhere {
+  /// Saved in Google Drive by the Mac. Done.
+  inDrive,
+
+  /// Waiting on the server for the Mac to save it.
+  onServer,
+
+  /// On this device; it goes to the server on the next sync.
+  here,
+
+  /// Not here, not sent: on the device it was attached on (or lost there).
+  elsewhere,
+}
+
 class FileVault extends ChangeNotifier {
   // ignore: prefer_initializing_formals
   FileVault(this.app, {Directory? root, this.sandboxed}) : _root = root;
@@ -192,6 +207,35 @@ class FileVault extends ChangeNotifier {
     await app.saveFileRecord(a);
     unawaited(process());
     return a;
+  }
+
+  /// Where a file is, seen from this device.
+  Future<FileWhere> where(Attachment a) async {
+    if (a.inDrive) return FileWhere.inDrive;
+    if (a.onServer) return FileWhere.onServer;
+    if (await localFile(a) != null) return FileWhere.here;
+    return FileWhere.elsewhere;
+  }
+
+  /// The original attached again, for a file whose copy was lost (Nectar
+  /// reinstalled on the phone, say). It keeps its place on the entry.
+  Future<Attachment> replace(Attachment a, String name, List<int> bytes) async {
+    final old = await localFile(a);
+    if (old != null) await old.delete();
+    final b = a.copyWith(
+      name: name.trim().isEmpty ? a.name : name.trim(),
+      size: bytes.length,
+      sha256: await sha256Hex(bytes),
+      onServer: false,
+      clearWanted: true,
+    );
+    await _localPath(await root, b).writeAsBytes(bytes, flush: true);
+    await app.saveFileRecord(b);
+    unawaited(() async {
+      await app.syncNow();
+      await process();
+    }());
+    return b;
   }
 
   /// Takes a file off its entry. The Drive copy stays (it's your record);
