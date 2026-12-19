@@ -12,6 +12,7 @@ import 'inbox.dart';
 import 'pipeline.dart';
 import 'pnl.dart';
 import 'projects.dart';
+import '../pages/settings_page.dart';
 
 /// Personal | Business, as a sliding switch. The thumb slides across and
 /// takes the side's colour: green for personal, deep blue for business.
@@ -125,6 +126,7 @@ Widget bizPage(AppState s) => switch (s.bizPage) {
   BizSection.tax => TaxPage(state: s),
   BizSection.accounts => BizAccountsPage(state: s),
   BizSection.toTag => ToTagPage(state: s),
+  BizSection.settings => SettingsPage(state: s),
 };
 
 /// "Paid Mahesh 10k for IBM from HDFC": opens the right form, filled in,
@@ -405,10 +407,7 @@ class _BizMore extends StatelessWidget {
               leading: Icon(Icons.settings_outlined, color: NColors.muted),
               title: const Text('Settings'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () async {
-                await state.setBusinessMode(false);
-                state.go(Section.settings);
-              },
+              onTap: () => onPick(BizSection.settings),
             ),
           ],
         ),

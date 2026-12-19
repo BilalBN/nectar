@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../../state/app_state.dart';
+import '../editors.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -675,21 +676,40 @@ class BizAccountsPage extends StatelessWidget {
         if (mine.isNotEmpty) ...[
           const SizedBox(height: 16),
           const SectionTitle(
-            'Your accounts, used for business',
+            'In your personal ledger',
             info:
-                'Business money through these is in your ledger, tagged. The '
-                'figure is the business part only.',
+                'Accounts you also keep in Personal, yours or someone else\'s. '
+                'Business money through these shows in your personal balance '
+                'too, recorded once. The figure here is the business part '
+                'only. Tap one to change or remove the link.',
           ),
           const SizedBox(height: 8),
           listPanel([
             for (final a in mine)
               bizRow(
+                key: Key('bizacc-${a.account.id}'),
                 title: a.account.name,
+                tags: [
+                  if (s.book!.account(ledgerIdOf(a.account.id))?.ownership ==
+                      Ownership.thirdParty)
+                    const Chip2.info('Someone else\'s'),
+                ],
                 detail:
                     'in ${money(a.received + a.transfersIn)} · out '
                     '${money(a.paidOut + a.transfersOut)}',
                 trailing: amount(a.tracked),
                 trailingNote: 'net from projects',
+                onTap: () {
+                  final lid = ledgerIdOf(a.account.id);
+                  final tracker = s.book!.business.accounts
+                      .where((x) => x.ledgerAccountId == lid)
+                      .firstOrNull;
+                  if (tracker != null) {
+                    showBizAccountEditor(context, s, account: tracker);
+                  } else if (s.book!.account(lid) case final acc?) {
+                    showAccountEditor(context, s, account: acc);
+                  }
+                },
               ),
           ]),
         ],

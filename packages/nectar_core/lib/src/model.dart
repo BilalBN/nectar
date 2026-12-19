@@ -233,6 +233,10 @@ enum BizTagKind {
 
   /// Money a billing partner (Antcep) passed on to you.
   release,
+
+  /// Money moved between a business account (a company's or someone
+  /// else's) and one in your ledger, or between two ledger accounts.
+  transfer,
 }
 
 /// Marks a ledger entry as business money: a vendor payment, a client's
@@ -253,9 +257,14 @@ class BizTag {
     this.docNo,
     this.wasType,
     this.company,
+    this.account,
   });
 
   final BizTagKind kind;
+
+  /// Transfer only: the business account on the other side ("Srilekshmi
+  /// Amal Kotak"). Null when both sides are ledger accounts.
+  final String? account;
 
   /// Release only: the company that paid it out (Antcep).
   final String? company;
@@ -299,9 +308,11 @@ class BizTag {
     String? docNo,
     TxnType? wasType,
     String? company,
+    String? account,
   }) => BizTag(
     kind: kind ?? this.kind,
     company: company ?? this.company,
+    account: account ?? this.account,
     projectId: clearProject ? null : projectId ?? this.projectId,
     vendorId: vendorId ?? this.vendorId,
     lineId: clearLine ? null : lineId ?? this.lineId,
@@ -391,13 +402,14 @@ class Txn {
     String? sheetRef,
     BizTag? business,
     bool clearBusiness = false,
+    bool clearToAccount = false,
   }) => Txn(
     id: id,
     date: date ?? this.date,
     type: type ?? this.type,
     amount: amount ?? this.amount,
     accountId: accountId ?? this.accountId,
-    toAccountId: toAccountId ?? this.toAccountId,
+    toAccountId: clearToAccount ? null : toAccountId ?? this.toAccountId,
     description: description ?? this.description,
     category: category ?? this.category,
     entity: entity ?? this.entity,
