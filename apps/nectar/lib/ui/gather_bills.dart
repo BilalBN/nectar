@@ -9,6 +9,7 @@ import 'package:nectar_core/nectar_core.dart';
 
 import '../platform/claim_bills.dart';
 import '../state/app_state.dart';
+import 'attachments.dart' show showWaitingFiles;
 import 'theme.dart';
 
 /// True once every bill on [groups] is on this device; false if cancelled.
@@ -147,6 +148,11 @@ class _GatherBillsState extends State<GatherBills> {
         ),
       ),
       actions: [
+        TextButton(
+          key: const Key('billLost'),
+          onPressed: () => showWaitingFiles(context, s),
+          child: const Text('A bill is lost?'),
+        ),
         TextButton(
           key: const Key('cancelGather'),
           onPressed: () {

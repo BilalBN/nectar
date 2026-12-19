@@ -61,6 +61,29 @@ void main() {
     expect(b.owner, 'txn:${t.id}');
     expect(b.size, 4);
     expect(await tester.runAsync(() => state.files.where(b)), FileWhere.here);
+
+    // A bill lost for good comes off its entry, so reports stop waiting.
+    await tester.runAsync(() async {
+      final f = (await state.files.localFile(b))!;
+      await f.delete();
+    });
+    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(Key('dropLost-${b.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmDropLost')));
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    expect(store.book!.attachments, isEmpty);
+    expect(store.book!.txns.any((x) => x.id == t.id), isTrue);
     await tester.runAsync(() => tmp.delete(recursive: true));
   });
 }

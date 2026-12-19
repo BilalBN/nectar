@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../state/app_state.dart';
+import '../platform/gallery.dart';
 import '../state/file_vault.dart';
 import 'business/common.dart' show muted;
 import 'format.dart';
@@ -150,7 +151,12 @@ class _AttachButton extends StatelessWidget {
         ? [?await picker.pickImage(source: source, requestFullMetadata: false)]
         : await picker.pickMultiImage(requestFullMetadata: false);
     for (final x in shots) {
-      await state.files.add(owner, x.name, await x.readAsBytes());
+      final bytes = await x.readAsBytes();
+      await state.files.add(owner, x.name, bytes);
+      // Taken here: the gallery keeps a copy too.
+      if (source == ImageSource.camera) {
+        await keepInGallery(state, bytes, ext: _ext(x.name));
+      }
     }
   }
 
@@ -491,6 +497,21 @@ class FilesSettings extends StatelessWidget {
                   ),
                 ],
               ),
+            if (!mac && Platform.isAndroid) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                key: const Key('galleryCopy'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: state.galleryCopy,
+                onChanged: (v) => state.setPref('galleryCopy', v),
+                title: const Text('Keep bill photos in the gallery too'),
+                subtitle: const Text(
+                  'Photos taken in Nectar are also saved to Pictures/Nectar '
+                  'on this phone.',
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [
@@ -529,6 +550,11 @@ Future<void> showWaitingFiles(BuildContext context, AppState s) =>
       builder: (_) => _WaitingFiles(state: s),
     );
 
+String? _ext(String name) {
+  final i = name.lastIndexOf('.');
+  return i < 0 ? null : name.substring(i + 1).toLowerCase();
+}
+
 class _WaitingFiles extends StatelessWidget {
   const _WaitingFiles({required this.state});
   final AppState state;
@@ -559,6 +585,31 @@ class _WaitingFiles extends StatelessWidget {
             : 'Not on this phone and never sent. If Nectar was reinstalled '
                   'here, this copy was lost: attach the original again.',
     };
+  }
+
+  Future<void> _drop(BuildContext context, Attachment a) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Take this bill off its entry?'),
+        content: Text(
+          '${a.name} isn\'t on any of your devices. The entry stays; it just '
+          'won\'t have this bill, and reports stop waiting for it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(c).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('confirmDropLost'),
+            onPressed: () => Navigator.of(c).pop(true),
+            child: const Text('Take it off'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await state.files.remove(a);
   }
 
   Future<void> _again(BuildContext context, Attachment a) async {
@@ -622,17 +673,26 @@ class _WaitingFiles extends StatelessWidget {
                                 ),
                               ),
                               if (w == FileWhere.elsewhere)
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: TextButton.icon(
-                                    key: Key('reattach-${a.id}'),
-                                    onPressed: () => _again(context, a),
-                                    icon: const Icon(
-                                      Icons.attach_file,
-                                      size: 16,
+                                Wrap(
+                                  spacing: 4,
+                                  children: [
+                                    TextButton.icon(
+                                      key: Key('reattach-${a.id}'),
+                                      onPressed: () => _again(context, a),
+                                      icon: const Icon(
+                                        Icons.attach_file,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Attach again'),
                                     ),
-                                    label: const Text('Attach again'),
-                                  ),
+                                    TextButton(
+                                      key: Key('dropLost-${a.id}'),
+                                      onPressed: () => _drop(context, a),
+                                      child: const Text(
+                                        'Lost for good: take it off',
+                                      ),
+                                    ),
+                                  ],
                                 ),
                             ],
                           ],

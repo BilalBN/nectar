@@ -1156,6 +1156,9 @@ class AppState extends ChangeNotifier {
   /// (pref 'unlockAsk': 'auto', the default, or 'tap').
   bool get askOnOpen => (_prefs['unlockAsk'] as String?) != 'tap';
 
+  /// Bill photos taken in Nectar also go to the phone's gallery.
+  bool get galleryCopy => (_prefs['galleryCopy'] as bool?) ?? true;
+
   /// The fingerprint prompt itself sends the app to the background for a
   /// moment; that mustn't lock it again.
   bool authenticating = false;
