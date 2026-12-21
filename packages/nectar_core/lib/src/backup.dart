@@ -39,6 +39,34 @@ class BackupContents {
       : book.txns.map((t) => t.date).reduce((a, b) => a.isAfter(b) ? a : b);
 }
 
+/// A backup password made into a key once, so daily backups can be sealed
+/// without keeping the password itself. Opens with the password as usual.
+class BackupKey {
+  BackupKey(this.salt, this.key, this.rounds);
+  final List<int> salt;
+  final List<int> key;
+  final int rounds;
+
+  Map<String, Object?> toJson() => {
+    'salt': base64Encode(salt),
+    'key': base64Encode(key),
+    'rounds': rounds,
+  };
+
+  static BackupKey? fromJson(Object? j) {
+    if (j is! Map) return null;
+    try {
+      return BackupKey(
+        base64Decode(j['salt'] as String),
+        base64Decode(j['key'] as String),
+        j['rounds'] as int,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 class Backup {
   static const format = 'nectar-backup';
   static const version = 1;
@@ -55,6 +83,17 @@ class Backup {
         bits: 256,
       ).deriveKeyFromPassword(password: password, nonce: salt);
 
+  /// The key for [password], for [sealWith].
+  static Future<BackupKey> keyFor(String password) async {
+    if (password.length < 6) {
+      throw ArgumentError('Use at least 6 characters for the password.');
+    }
+    final r = Random.secure();
+    final salt = List<int>.generate(16, (_) => r.nextInt(256));
+    final key = await _key(password, salt, rounds);
+    return BackupKey(salt, await key.extractBytes(), rounds);
+  }
+
   /// The file's bytes.
   static Future<List<int>> seal(
     NectarBook book,
@@ -62,13 +101,24 @@ class Backup {
     DateTime? now,
     String? device,
     String? app,
+  }) async => sealWith(
+    book,
+    await keyFor(password),
+    now: now,
+    device: device,
+    app: app,
+  );
+
+  /// Sealed with a key made earlier by [keyFor]; opens with its password.
+  static Future<List<int>> sealWith(
+    NectarBook book,
+    BackupKey k, {
+    DateTime? now,
+    String? device,
+    String? app,
   }) async {
-    if (password.length < 6) {
-      throw ArgumentError('Use at least 6 characters for the password.');
-    }
-    final r = Random.secure();
-    final salt = List<int>.generate(16, (_) => r.nextInt(256));
-    final key = await _key(password, salt, rounds);
+    final salt = k.salt;
+    final key = SecretKey(k.key);
     final plain = utf8.encode(jsonEncode(bookToJson(book)));
     final box = await _algo.encrypt(plain, secretKey: key);
     final created = (now ?? DateTime.now()).toUtc();
@@ -79,7 +129,7 @@ class Backup {
         'created': created.toIso8601String(),
         'device': ?device,
         'app': ?app,
-        'kdf': {'name': 'pbkdf2-sha256', 'rounds': rounds},
+        'kdf': {'name': 'pbkdf2-sha256', 'rounds': k.rounds},
         'salt': base64Encode(salt),
         'sealed': base64Encode(box.concatenation()),
       }),

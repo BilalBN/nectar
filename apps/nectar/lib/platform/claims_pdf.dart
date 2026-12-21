@@ -100,7 +100,7 @@ Future<Uint8List> buildClaimsPdf({
                   fullDate(e.txn.date),
                   e.txn.description,
                   e.company,
-                  e.txn.claim.label,
+                  e.txn.claim.stage,
                   _rs(e.txn.amount),
                   if (withBills)
                     (billNos[e.txn.id] ?? const []).map((n) => '#$n').join(' '),

@@ -135,6 +135,112 @@ Future<void> showBackupSave(BuildContext context, AppState s) async {
   );
 }
 
+/// Turns on daily backups into Drive, with the password they open with.
+Future<void> showAutoBackupSetup(BuildContext context, AppState s) async {
+  final pass = TextEditingController();
+  final again = TextEditingController();
+  String? error;
+  var busy = false;
+  await showDialog<void>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) {
+        Future<void> save() async {
+          if (pass.text.length < 6) {
+            set(() => error = 'Use at least 6 characters.');
+            return;
+          }
+          if (pass.text != again.text) {
+            set(() => error = 'The two passwords don\'t match.');
+            return;
+          }
+          set(() {
+            busy = true;
+            error = null;
+          });
+          await s.setUpAutoBackup(pass.text);
+          if (s.autoBackupError != null) {
+            set(() {
+              busy = false;
+              error = s.autoBackupError;
+            });
+            return;
+          }
+          if (c.mounted) Navigator.pop(c);
+          if (context.mounted) {
+            showMessage(context, 'Daily backups on. Today\'s is saved.');
+          }
+        }
+
+        return AlertDialog(
+          key: const Key('autoBackupSetup'),
+          title: const Text('Daily backup to Google Drive'),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Every day this Mac saves a password-locked backup of '
+                  'everything into Nectar/Backups in your Drive folder, and '
+                  'keeps the last 30. Your bills are already in Drive.',
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  key: const Key('autoBackupPass'),
+                  controller: pass,
+                  obscureText: true,
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Password'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('autoBackupPass2'),
+                  controller: again,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Password again',
+                  ),
+                  onSubmitted: (_) => busy ? null : save(),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'You need this password to restore. Nectar keeps only a '
+                  'key made from it on this Mac, never the password, so '
+                  'note it somewhere safe.',
+                  style: TextStyle(fontSize: 12, color: NColors.warn),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(error!, style: TextStyle(color: NColors.danger)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('autoBackupSave'),
+              onPressed: busy ? null : save,
+              child: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Turn on'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
 /// Picks a backup, opens it with its password, shows what's in it, and
 /// replaces everything only when you say so.
 Future<void> showRestore(BuildContext context, AppState s) async {

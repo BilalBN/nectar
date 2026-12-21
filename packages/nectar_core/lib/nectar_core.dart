@@ -39,3 +39,4 @@ export 'src/search.dart';
 export 'src/business/partner.dart';
 export 'src/files.dart';
 export 'src/recurring.dart';
+export 'src/reminders.dart';

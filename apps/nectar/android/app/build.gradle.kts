@@ -17,10 +17,13 @@ fun signingValue(name: String): String? =
 
 android {
     namespace = "com.crypt4bits.nectar"
-    compileSdk = flutter.compileSdkVersion
+    // 37: the notifications library (payment reminders) needs it.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = "29.0.13113456"
 
     compileOptions {
+        // Needed by the payment reminders (scheduled notifications).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -68,4 +71,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

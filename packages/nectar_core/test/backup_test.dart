@@ -59,4 +59,21 @@ void main() {
   test('short passwords are refused', () {
     expect(() => Backup.seal(book(), '123'), throwsArgumentError);
   });
+
+  test(
+    'daily backups: sealed with a saved key, opened with the password',
+    () async {
+      final k = await Backup.keyFor('pass-word');
+      final back = BackupKey.fromJson(k.toJson())!;
+      final bytes = await Backup.sealWith(book(), back, device: 'Mac');
+      final c = await Backup.open(bytes, 'pass-word');
+      expect(c.book.txns.length, book().txns.length);
+      expect(c.info.device, 'Mac');
+      expect(
+        () => Backup.open(bytes, 'other-pass'),
+        throwsA(isA<BackupPasswordError>()),
+      );
+      expect(BackupKey.fromJson('nonsense'), isNull);
+    },
+  );
 }

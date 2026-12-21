@@ -69,11 +69,21 @@ enum Claim {
 
   bool get isClaimable => this != none;
 
+  /// What the app calls each stage: To claim → Claimed → Settled. (The
+  /// sheet keeps its own words, [label].)
+  String get stage => switch (this) {
+    none => 'No',
+    toClaim => 'To claim',
+    claimed => 'Claimed',
+    received => 'Settled',
+  };
+
   static Claim fromLabel(String? s) {
     final t = (s ?? '').trim().toLowerCase();
     for (final v in values) {
       if (v.label.toLowerCase() == t) return v;
     }
+    if (t == 'settled') return received;
     return none;
   }
 }

@@ -114,6 +114,15 @@ class FileVault extends ChangeNotifier {
     return dir;
   }
 
+  /// A folder inside Nectar's Drive folder (e.g. "Backups"), made if needed.
+  Future<Directory?> driveSubfolder(String name) async {
+    final d = await _driveDir();
+    if (d == null) return null;
+    final sub = Directory('${d.path}/$name');
+    await sub.create(recursive: true);
+    return sub;
+  }
+
   /// Sets this device's Google Drive folder. Nectar saves files in a
   /// "Nectar" folder inside it.
   Future<void> setDriveFolder(String path) async {

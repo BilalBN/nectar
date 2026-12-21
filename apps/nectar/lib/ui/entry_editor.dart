@@ -419,7 +419,7 @@ class _EntryEditorState extends State<EntryEditor> {
                               for (final c in Claim.values)
                                 ChoiceChip(
                                   key: Key('claim-${c.name}'),
-                                  label: Text(c.label),
+                                  label: Text(c.stage),
                                   selected: d.claim == c,
                                   visualDensity: VisualDensity.compact,
                                   onSelected: (_) =>
@@ -434,10 +434,34 @@ class _EntryEditorState extends State<EntryEditor> {
                 ],
                 if (showParty) ...[
                   const SizedBox(height: 12),
-                  _dropdown<String>('party', 'Person or party', d.partyId, {
-                    for (final p in book.parties)
-                      if (!p.archived || p.id == d.partyId) p.id: p.name,
-                  }, (v) => touch('party', () => d.partyId = v)),
+                  // Rebuilt when a new person is added, to show them.
+                  KeyedSubtree(
+                    key: ValueKey('party-${d.partyId}'),
+                    child: _dropdown<String>(
+                      'party',
+                      'Person or party',
+                      d.partyId,
+                      {
+                        // First, so it isn't lost at the end of a long list.
+                        _newParty: '+ New person…',
+                        for (final p in book.parties)
+                          if (!p.archived || p.id == d.partyId) p.id: p.name,
+                      },
+                      (v) async {
+                        if (v != _newParty) {
+                          return touch('party', () => d.partyId = v);
+                        }
+                        final p = await askNewPerson(
+                          context,
+                          widget.state,
+                          guess: guessPersonName(d.text, book),
+                        );
+                        if (!mounted) return;
+                        // Cancelled: back to who was there.
+                        touch('party', () => d.partyId = p?.id ?? d.partyId);
+                      },
+                    ),
+                  ),
                 ],
                 if (widget.attachNew) _spendField(),
                 const SizedBox(height: 16),
@@ -663,9 +687,9 @@ class _EntryEditorState extends State<EntryEditor> {
         if (picked != null) touch('date', () => d.date = dateOnly(picked));
       }),
       if (showClaim)
-        _part('claim', 'Claim: ${d.claim.label}', icon: Icons.replay, () async {
+        _part('claim', 'Claim: ${d.claim.stage}', icon: Icons.replay, () async {
           final c = await _pick('Claim back', {
-            for (final c in Claim.values) c: c.label,
+            for (final c in Claim.values) c: c.stage,
           });
           if (c != null) touch('claim', () => d.claim = c);
         }),
@@ -927,4 +951,108 @@ class _EntryEditorState extends State<EntryEditor> {
       ],
     );
   }
+}
+
+const _newParty = '__new_party__';
+
+/// A name after "to", "from" or "with" in what you typed ("lent 500 to
+/// Ravi Kumar" → "Ravi Kumar"), when it isn't a known person or account.
+String? guessPersonName(String text, NectarBook book) {
+  final m = RegExp(
+    r'\b(?:to|from|with|by)\s+([A-Za-z][A-Za-z.]*(?:\s+[A-Za-z][A-Za-z.]*)?)',
+    caseSensitive: false,
+  ).allMatches(text).lastOrNull;
+  if (m == null) return null;
+  final words = m.group(1)!.split(RegExp(r'\s+'));
+  const skip = {
+    'my',
+    'the',
+    'a',
+    'an',
+    'cash',
+    'bank',
+    'card',
+    'for',
+    'on',
+    'from',
+    'to',
+    'with',
+    'via',
+    'using',
+    'by',
+    'in',
+    'at',
+    'and',
+    'today',
+  };
+  final kept = <String>[];
+  for (final w in words) {
+    if (skip.contains(w.toLowerCase())) break;
+    kept.add(w);
+  }
+  if (kept.isEmpty) return null;
+  final name = kept.map((w) => w[0].toUpperCase() + w.substring(1)).join(' ');
+  final n = normalizeName(name);
+  bool known(String x) {
+    final k = normalizeName(x);
+    return k == n || k.startsWith('$n ') || n.startsWith('$k ');
+  }
+
+  if (book.parties.any((p) => known(p.name))) return null;
+  if (book.accounts.any((a) => known(a.name))) return null;
+  return name;
+}
+
+/// Adds a person without leaving the entry. Returns them, or null.
+Future<Party?> askNewPerson(
+  BuildContext context,
+  AppState state, {
+  String? guess,
+}) async {
+  final name = TextEditingController(text: guess ?? '');
+  String? error;
+  final made = await showDialog<String>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) {
+        void done() {
+          final n = name.text.trim();
+          if (n.isEmpty) return set(() => error = 'Type their name.');
+          final clash = state.book!.parties.where(
+            (p) => normalizeName(p.name) == normalizeName(n),
+          );
+          if (clash.isNotEmpty) {
+            return set(() => error = '${clash.first.name} is already there.');
+          }
+          Navigator.of(c).pop(n);
+        }
+
+        return AlertDialog(
+          key: const Key('newPerson'),
+          title: const Text('New person'),
+          content: TextField(
+            key: const Key('newPersonName'),
+            controller: name,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(labelText: 'Name', errorText: error),
+            onSubmitted: (_) => done(),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(c).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('addPerson'),
+              onPressed: done,
+              child: const Text('Add'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  if (made == null) return null;
+  return state.saveParty(Party(id: '', name: made), isNew: true);
 }
