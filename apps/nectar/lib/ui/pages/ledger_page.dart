@@ -419,7 +419,7 @@ class _Detail extends StatelessWidget {
               'Company',
               t.type == TxnType.transfer ? null : (t.entity ?? 'Personal'),
             ),
-            row('Claim', t.claim == Claim.none ? null : t.claim.label),
+            row('Claim', t.claim == Claim.none ? null : t.claim.stage),
             row('Party', b.party(t.partyId)?.name),
             row(
               'Business',

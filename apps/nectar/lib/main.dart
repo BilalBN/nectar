@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'platform/problem_log.dart';
+import 'platform/reminders.dart';
 
 import 'platform/device.dart';
 import 'state/app_state.dart';
@@ -29,6 +30,19 @@ Future<void> main() async {
     deviceName: thisDeviceName(),
     appVersion: version,
   );
+  // Payment reminders follow the book (phones only).
+  if (Reminders.supported) {
+    state.onBookChanged = () => Reminders.instance.refreshSoon(state);
+    // Android 13+ asks once whether Nectar may show notifications.
+    unawaited(
+      Future<void>.delayed(const Duration(seconds: 3), () async {
+        if (!state.remindersOn || state.pref('remindersAsked') == true) return;
+        await Reminders.instance.askPermission();
+        await state.setPref('remindersAsked', true);
+        await Reminders.instance.refresh(state);
+      }),
+    );
+  }
   // Sync as soon as the app comes back to the front, and lock after a
   // while away. Phones cover the screen in the app switcher.
   final phone = Platform.isAndroid || Platform.isIOS;

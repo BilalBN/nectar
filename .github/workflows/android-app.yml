@@ -15,6 +15,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A newer push cancels a build still running for the same branch.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build Nectar.apk
@@ -92,4 +97,5 @@ jobs:
         with:
           name: Nectar-android
           path: Nectar.apk
-          retention-days: 30
+          # Kept 5 days: enough to install, and stays under GitHub's storage limit.
+          retention-days: 5

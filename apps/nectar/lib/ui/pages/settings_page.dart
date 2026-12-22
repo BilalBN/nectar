@@ -1,13 +1,17 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../../platform/problem_log.dart';
+import '../../platform/reminders.dart';
 import '../../state/app_state.dart';
 import '../companies_panel.dart';
 import '../backup_dialogs.dart';
 import '../files.dart';
 import '../format.dart';
+import '../reminders_panel.dart';
 import '../sheets_panel.dart';
 import '../sync_panel.dart';
 import '../../platform/voice.dart';
@@ -107,6 +111,10 @@ class SettingsPage extends StatelessWidget {
         const SizedBox(height: 16),
         FilesSettings(state: state),
         const SizedBox(height: 16),
+        if (Reminders.supported) ...[
+          RemindersPanel(state: state),
+          const SizedBox(height: 16),
+        ],
         Panel(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Row(
@@ -282,6 +290,38 @@ class SettingsPage extends StatelessWidget {
                   child: const Text('Back up'),
                 ),
               ),
+              if (Platform.isMacOS || state.files.keepsDrive)
+                row(
+                  'Daily backup to Google Drive',
+                  !state.files.keepsDrive
+                      ? 'Choose your Google Drive folder under Bills and files '
+                            'first.'
+                      : !state.autoBackupOn
+                      ? 'Every day, a password-locked backup goes into '
+                            'Nectar/Backups in your Drive folder. The last '
+                            '${AppState.keepBackups} are kept.'
+                      : [
+                          state.lastAutoBackup == null
+                              ? 'On. The first one is on its way.'
+                              : 'On. Last: ${dayTime(state.lastAutoBackup!.toLocal())}.',
+                          'In Nectar/Backups in Drive, the last '
+                              '${AppState.keepBackups} kept. Restore below.',
+                          ?state.autoBackupError,
+                        ].join(' '),
+                  state.autoBackupOn
+                      ? OutlinedButton(
+                          key: const Key('autoBackupOff'),
+                          onPressed: state.stopAutoBackup,
+                          child: const Text('Turn off'),
+                        )
+                      : FilledButton.tonal(
+                          key: const Key('autoBackupOn'),
+                          onPressed: state.files.keepsDrive
+                              ? () => showAutoBackupSetup(context, state)
+                              : null,
+                          child: const Text('Turn on'),
+                        ),
+                ),
               row(
                 'Restore a backup',
                 'Shows what\'s in the file first; nothing changes until you '

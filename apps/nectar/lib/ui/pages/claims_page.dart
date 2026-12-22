@@ -110,7 +110,7 @@ class _ClaimsPageState extends State<ClaimsPage> {
             for (final (st, label) in [
               (Claim.toClaim, 'To claim'),
               (Claim.claimed, 'Claimed'),
-              (Claim.received, 'Received'),
+              (Claim.received, 'Settled'),
             ])
               FilterChip(
                 label: Text(label),
@@ -167,7 +167,7 @@ class _ClaimsPageState extends State<ClaimsPage> {
                   [
                     'To claim ${money(g.toClaim)}',
                     'Claimed ${money(g.claimed)}',
-                    if (g.received > 0) 'Received ${money(g.received)}',
+                    if (g.received > 0) 'Settled ${money(g.received)}',
                     if (byCompany.length > 1)
                       for (final e in byCompany.entries)
                         '${e.key} ${money(e.value)}',
@@ -199,6 +199,41 @@ class _ClaimsPageState extends State<ClaimsPage> {
                               setState(() => picked.removeAll(mine));
                             },
                       child: Text('Mark ${mine.length} claimed'),
+                    ),
+                    PopupMenuButton<Claim>(
+                      key: const Key('moveClaims'),
+                      enabled: mine.isNotEmpty,
+                      tooltip: 'Move the ticked claims to another stage',
+                      onSelected: (st) async {
+                        await s.setClaimStage(mine, st);
+                        setState(() => picked.removeAll(mine));
+                      },
+                      itemBuilder: (_) => [
+                        for (final st in [
+                          Claim.toClaim,
+                          Claim.claimed,
+                          Claim.received,
+                        ])
+                          PopupMenuItem(
+                            value: st,
+                            child: Text('Mark ${mine.length} ${st.stage}'),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          'Other stage…',
+                          style: TextStyle(
+                            color: mine.isEmpty
+                                ? NColors.muted
+                                : NColors.accent,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
                     ),
                     FilledButton.tonal(
                       onPressed: () => _recordPayment(context, g, mine),
@@ -237,18 +272,47 @@ class _ClaimsPageState extends State<ClaimsPage> {
                   shortDate(e.txn.date),
                   if (e.company != g.heading) e.company,
                   s.book!.account(e.txn.accountId)?.name ?? '',
-                  e.txn.claim.label,
                 ].join(' · '),
               ),
-              secondary: Text(
-                moneyExact(e.txn.amount),
-                style: const TextStyle(fontWeight: FontWeight.w600),
+              secondary: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    moneyExact(e.txn.amount),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  _stage(e.txn),
+                ],
               ),
             ),
         ],
       ),
     );
   }
+
+  /// This claim's stage; tap to move it.
+  Widget _stage(Txn t) => PopupMenuButton<Claim>(
+    key: Key('stage-${t.id}'),
+    tooltip: 'Change the stage',
+    onSelected: (st) => s.setClaimStage([t.id], st),
+    itemBuilder: (_) => [
+      for (final st in [Claim.toClaim, Claim.claimed, Claim.received])
+        CheckedPopupMenuItem(
+          value: st,
+          checked: t.claim == st,
+          child: Text(st.stage),
+        ),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: switch (t.claim) {
+        Claim.received => const Chip2.good('Settled'),
+        Claim.claimed => const Chip2.info('Claimed'),
+        _ => const Chip2.warn('To claim'),
+      },
+    ),
+  );
 
   Future<void> _recordPayment(
     BuildContext context,
@@ -292,7 +356,7 @@ class _ClaimsPageState extends State<ClaimsPage> {
               CheckboxListTile(
                 value: markReceived,
                 onChanged: (v) => set(() => markReceived = v ?? false),
-                title: Text('Mark the ${ticked.length} ticked claims received'),
+                title: Text('Mark the ${ticked.length} ticked claims settled'),
               ),
           ],
           actions: [

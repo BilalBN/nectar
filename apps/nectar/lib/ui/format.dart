@@ -42,6 +42,13 @@ String dayDate(DateTime d) => '${_weekdays[d.weekday - 1]}, ${shortDate(d)}';
 /// "26 Nov 2026"
 String fullDate(DateTime d) => '${shortDate(d)} ${d.year}';
 
+/// "19 Dec, 9:05 am"
+String dayTime(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  return '${shortDate(d)}, $h:${d.minute.toString().padLeft(2, '0')} '
+      '${d.hour < 12 ? 'am' : 'pm'}';
+}
+
 /// "November 2026"
 String monthTitle(int year, int month) => '${_monthsLong[month - 1]} $year';
 

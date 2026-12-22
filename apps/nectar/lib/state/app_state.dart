@@ -131,9 +131,16 @@ class AppState extends ChangeNotifier {
     sheets.start();
     if (isSyncSetUp) unawaited(syncNow());
     if (autoSync && book != null) unawaited(files.process());
+    if (autoSync && book != null) unawaited(autoBackupIfDue());
+    if (book != null) onBookChanged?.call();
   }
 
+  /// Called after the book changes here, by sync, or on loading (payment
+  /// reminders reschedule from it).
+  void Function()? onBookChanged;
+
   Future<void> _changed() async {
+    onBookChanged?.call();
     _quick = null;
     _bizFigures = null;
     _bizBook = null;
@@ -1156,6 +1163,90 @@ class AppState extends ChangeNotifier {
   /// (pref 'unlockAsk': 'auto', the default, or 'tap').
   bool get askOnOpen => (_prefs['unlockAsk'] as String?) != 'tap';
 
+  // --------------------------------------------------- daily backups
+
+  /// How many daily backups stay in Drive.
+  static const keepBackups = 30;
+
+  BackupKey? get _autoKey => BackupKey.fromJson(_prefs['autoBackup']);
+
+  /// This Mac saves a password-locked backup into Drive every day.
+  bool get autoBackupOn => _autoKey != null;
+  DateTime? get lastAutoBackup =>
+      DateTime.tryParse(_prefs['lastAutoBackup'] as String? ?? '');
+  String? autoBackupError;
+  bool _backingUp = false;
+
+  /// Turns daily backups on with [password] (needed to restore). Only the
+  /// key made from it is kept on this Mac, not the password.
+  Future<void> setUpAutoBackup(String password) async {
+    final k = await Backup.keyFor(password);
+    await setPref('autoBackup', k.toJson());
+    await autoBackupIfDue(force: true);
+  }
+
+  Future<void> stopAutoBackup() async {
+    await setPref('autoBackup', null);
+    autoBackupError = null;
+    notifyListeners();
+  }
+
+  /// Once a day (or now, with [force]): a backup into Drive's
+  /// Nectar/Backups, keeping the newest [keepBackups]. The file's path, or
+  /// null when nothing was written.
+  Future<String?> autoBackupIfDue({bool force = false}) async {
+    final k = _autoKey;
+    if (k == null || book == null || !files.keepsDrive || _backingUp) {
+      return null;
+    }
+    final now = clock();
+    final last = lastAutoBackup?.toLocal();
+    if (!force &&
+        last != null &&
+        last.year == now.year &&
+        last.month == now.month &&
+        last.day == now.day) {
+      return null;
+    }
+    _backingUp = true;
+    try {
+      final dir = await files.driveSubfolder('Backups');
+      if (dir == null) {
+        autoBackupError = files.lastError ?? 'Can\'t reach the Drive folder.';
+        return null;
+      }
+      final bytes = await Backup.sealWith(
+        book!,
+        k,
+        now: now,
+        device: deviceName,
+        app: appVersion,
+      );
+      final f = File('${dir.path}/${Backup.fileName(now)}');
+      await f.writeAsBytes(bytes, flush: true);
+      await setPref('lastAutoBackup', now.toUtc().toIso8601String());
+      final all = dir.listSync().whereType<File>().where((x) {
+        final n = x.uri.pathSegments.last;
+        return n.startsWith('nectar-backup-') && n.endsWith('.nectar');
+      }).toList()..sort((a, b) => b.path.compareTo(a.path));
+      for (final old in all.skip(keepBackups)) {
+        await old.delete();
+      }
+      autoBackupError = null;
+      return f.path;
+    } catch (e, st) {
+      autoBackupError = 'Daily backup failed: $e';
+      ProblemLog.instance.note('Backup', e, st);
+      return null;
+    } finally {
+      _backingUp = false;
+      notifyListeners();
+    }
+  }
+
+  /// Phone notifications before payments (on unless turned off).
+  bool get remindersOn => (_prefs['reminders'] as bool?) ?? true;
+
   /// Bill photos taken in Nectar also go to the phone's gallery.
   bool get galleryCopy => (_prefs['galleryCopy'] as bool?) ?? true;
 
@@ -1236,6 +1327,7 @@ class AppState extends ChangeNotifier {
     _every?.cancel();
     _every = Timer.periodic(const Duration(minutes: 1), (_) {
       if (isSyncSetUp) unawaited(syncNow());
+      unawaited(autoBackupIfDue());
     });
   }
 
@@ -1289,6 +1381,7 @@ class AppState extends ChangeNotifier {
       syncError = null;
       syncOffline = false;
       if (report.applied > 0) {
+        onBookChanged?.call();
         _quick = null;
         _bizFigures = null;
         _bizBook = null;
