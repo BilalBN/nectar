@@ -118,7 +118,7 @@ enum BillText {
     for o in request.results ?? [] {
       guard let text = o.topCandidates(1).first?.string else { continue }
       let b = o.boundingBox  // From the bottom left.
-      out.append([text, b.minX, 1 - b.maxY, b.maxX, 1 - b.minY])
+      out.append([text, Double(b.minX), Double(1 - b.maxY), Double(b.maxX), Double(1 - b.minY)])
     }
     return out
   }
