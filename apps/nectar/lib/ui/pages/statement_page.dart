@@ -363,7 +363,10 @@ class _StatementPageState extends State<StatementPage> {
     final extra = r.of(FindingKind.extra).toList();
     final groups = r.of(FindingKind.group).toList();
     final splits = r.of(FindingKind.split).toList();
-    final matched = r.of(FindingKind.matched).length + splits.length;
+    final matched =
+        r.of(FindingKind.matched).length +
+        splits.length +
+        r.of(FindingKind.combined).length;
 
     // Repeats together: "Ziyans Cafe" × 3.
     final byName = <String, List<Finding>>{};
@@ -413,25 +416,46 @@ class _StatementPageState extends State<StatementPage> {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  for (final (label, value, warn) in [
-                    (
-                      'Bank balance, ${shortDate(r.to)}',
-                      r.statementClosing == null
-                          ? '-'
-                          : moneyExact(r.statementClosing!),
-                      false,
-                    ),
-                    (
-                      'Nectar balance, ${shortDate(r.to)}',
-                      moneyExact(r.nectarClosing),
-                      false,
-                    ),
-                    (
-                      'Difference',
-                      r.gap == null ? '-' : moneyExact(r.gap!),
-                      (r.gap ?? 0) != 0,
-                    ),
-                  ])
+                  for (final (label, value, warn)
+                      in st.isCard
+                          // A card statement has no running balance: show what
+                          // it says you spent and paid instead.
+                          ? [
+                              (
+                                'Spent, by the statement',
+                                moneyExact(st.totalOut),
+                                false,
+                              ),
+                              (
+                                'Paid or refunded',
+                                moneyExact(st.totalIn),
+                                false,
+                              ),
+                              (
+                                'Nectar balance, ${shortDate(r.to)}',
+                                moneyExact(r.nectarClosing),
+                                false,
+                              ),
+                            ]
+                          : [
+                              (
+                                'Bank balance, ${shortDate(r.to)}',
+                                r.statementClosing == null
+                                    ? '-'
+                                    : moneyExact(r.statementClosing!),
+                                false,
+                              ),
+                              (
+                                'Nectar balance, ${shortDate(r.to)}',
+                                moneyExact(r.nectarClosing),
+                                false,
+                              ),
+                              (
+                                'Difference',
+                                r.gap == null ? '-' : moneyExact(r.gap!),
+                                (r.gap ?? 0) != 0,
+                              ),
+                            ])
                     SizedBox(
                       width: w,
                       child: StatTile(label: label, value: value, warn: warn),
@@ -625,7 +649,11 @@ class _StatementPageState extends State<StatementPage> {
     return _banner(
       good: good,
       icon: good ? Icons.verified_outlined : Icons.warning_amber_rounded,
-      text: good
+      text: good && st.totalsChecked
+          ? 'Read ${st.lines.length} rows: ${moneyExact(st.totalOut)} spent and '
+                '${moneyExact(st.totalIn)} paid or refunded, the same totals '
+                'the statement shows.'
+          : good
           ? 'Read ${st.lines.length} rows, and every running balance checks out.'
           : st.hasBalance
           ? 'Read ${st.lines.length} rows, but ${st.brokenRows.length} don\'t agree with the running balance '
