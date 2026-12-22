@@ -1,12 +1,18 @@
 name: Mac app build
 
-# Builds Nectar.app on every pull request and on main. Download it from the
+# Builds Nectar.app when main changes (after a merge), or when started by
+# hand (Actions → Mac app build → Run workflow). Not on every pull request:
+# Mac minutes count ten times on GitHub's free plan. Download it from the
 # run's Summary page → Artifacts → Nectar-macOS.
 on:
-  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+
+# A newer push cancels a build still running for the same branch.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
