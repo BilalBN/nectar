@@ -1,17 +1,20 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'platform/problem_log.dart';
 import 'platform/reminders.dart';
+import 'platform/share_in.dart';
 
 import 'platform/device.dart';
 import 'state/app_state.dart';
 import 'state/store.dart';
 import 'ui/lock_screen.dart';
 import 'ui/phone_shell.dart';
+import 'ui/shared_in.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'ui/welcome.dart';
@@ -64,6 +67,87 @@ Future<void> main() async {
   runApp(NectarApp(state: state));
   await state.load();
   await HomeScreenWidget.listen(state);
+  // Shared from another app: opened once Nectar is open and unlocked.
+  ShareIn.instance.onArrived = () => _openShared(state);
+  state.addListener(() {
+    if (ShareIn.instance.hasWaiting) _openShared(state);
+  });
+  await ShareIn.instance.start();
+}
+
+final _navigator = GlobalKey<NavigatorState>();
+var _opening = false;
+
+Future<void> _openShared(AppState state) async {
+  if (_opening) return;
+  final ready =
+      !state.loading &&
+      state.loadError == null &&
+      state.book != null &&
+      !state.locked;
+  final context = _navigator.currentContext;
+  if (!ready || context == null) return;
+  final batch = ShareIn.instance.take();
+  if (batch == null) return;
+  _opening = true;
+  try {
+    await openShared(context, state, batch);
+  } finally {
+    _opening = false;
+  }
+  if (ShareIn.instance.hasWaiting) unawaited(_openShared(state));
+}
+
+/// Files dragged onto the Mac window: the same as sharing them.
+class _DropFiles extends StatefulWidget {
+  const _DropFiles({required this.child});
+  final Widget child;
+
+  @override
+  State<_DropFiles> createState() => _DropFilesState();
+}
+
+class _DropFilesState extends State<_DropFiles> {
+  bool over = false;
+
+  @override
+  Widget build(BuildContext context) => DropTarget(
+    onDragEntered: (_) => setState(() => over = true),
+    onDragExited: (_) => setState(() => over = false),
+    onDragDone: (d) async {
+      setState(() => over = false);
+      final files = <SharedFile>[];
+      for (final f in d.files) {
+        files.add(SharedFile(f.name, await f.readAsBytes()));
+      }
+      ShareIn.instance.add(SharedBatch(files: files));
+    },
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.child,
+        if (over)
+          IgnorePointer(
+            child: Container(
+              color: NColors.accent.withValues(alpha: 0.12),
+              alignment: Alignment.center,
+              child: Material(
+                color: NColors.surface,
+                elevation: 4,
+                borderRadius: BorderRadius.circular(12),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  child: Text(
+                    'Drop bills or a statement here',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 class NectarApp extends StatelessWidget {
@@ -77,6 +161,7 @@ class NectarApp extends StatelessWidget {
   );
 
   Widget _app(bool business) => MaterialApp(
+    navigatorKey: _navigator,
     title: 'Nectar',
     debugShowCheckedModeBanner: false,
     theme: nectarTheme(business: business),
@@ -105,7 +190,7 @@ class NectarApp extends StatelessWidget {
           final ready = !state.loading && state.loadError == null;
           final locked = ready && state.locked;
           final covered = ready && !locked && state.covered;
-          return Stack(
+          final app = Stack(
             fit: StackFit.expand,
             children: [
               ExcludeFocus(
@@ -119,6 +204,7 @@ class NectarApp extends StatelessWidget {
               if (covered) const _Cover(),
             ],
           );
+          return Platform.isMacOS ? _DropFiles(child: app) : app;
         },
       );
     },

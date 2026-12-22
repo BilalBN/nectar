@@ -10,6 +10,7 @@ import '../format.dart';
 import '../info.dart';
 import '../spending.dart';
 import '../theme.dart';
+import '../statements_inbox.dart';
 import '../txn_row.dart';
 import '../widgets.dart';
 
@@ -382,6 +383,36 @@ class HomePage extends StatelessWidget {
                 TextButton(
                   onPressed: () => state.go(Section.review),
                   child: const Text('Review'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (state.newStatements.isNotEmpty) ...[
+          Panel(
+            key: const Key('newStatements'),
+            color: NColors.accentTint,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.mark_email_unread_outlined,
+                  color: NColors.accent,
+                  size: 18,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    state.newStatements.length == 1
+                        ? 'A new statement came in from Gmail.'
+                        : '${state.newStatements.length} new statements came in from Gmail.',
+                  ),
+                ),
+                TextButton(
+                  key: const Key('checkNewStatements'),
+                  onPressed: () => showNewStatements(context, state),
+                  child: const Text('Check'),
                 ),
               ],
             ),

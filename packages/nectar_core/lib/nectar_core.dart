@@ -40,3 +40,4 @@ export 'src/business/partner.dart';
 export 'src/files.dart';
 export 'src/recurring.dart';
 export 'src/reminders.dart';
+export 'src/bill_reader.dart';

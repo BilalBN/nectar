@@ -1,6 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import ImageIO
+import Vision
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -23,6 +24,20 @@ class MainFlutterWindow: NSWindow {
       name: "nectar/photo",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     photo.setMethodCallHandler { call, result in
+      // The words on a bill photo, read on this Mac (nothing leaves it).
+      if call.method == "readText" {
+        guard let args = call.arguments as? [String: Any],
+          let typed = args["bytes"] as? FlutterStandardTypedData
+        else {
+          result(nil)
+          return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+          let boxes = BillText.read(typed.data)
+          DispatchQueue.main.async { result(boxes) }
+        }
+        return
+      }
       guard call.method == "toJpeg",
         let args = call.arguments as? [String: Any],
         let typed = args["bytes"] as? FlutterStandardTypedData
@@ -74,5 +89,37 @@ enum PhotoToJpeg {
       [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
     guard CGImageDestinationFinalize(dest) else { return nil }
     return out as Data
+  }
+}
+
+/// Text on a photo, read with the Mac's own text recognition. Each piece is
+/// [text, left, top, right, bottom], 0 to 1 from the top left.
+enum BillText {
+  static func read(_ data: Data) -> [[Any]]? {
+    guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    let opts: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: 3000,
+    ]
+    guard let image = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+    else { return nil }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = true
+    request.recognitionLanguages = ["en-IN", "en-US"]
+    let handler = VNImageRequestHandler(cgImage: image, options: [:])
+    do {
+      try handler.perform([request])
+    } catch {
+      return nil
+    }
+    var out: [[Any]] = []
+    for o in request.results ?? [] {
+      guard let text = o.topCandidates(1).first?.string else { continue }
+      let b = o.boundingBox  // From the bottom left.
+      out.append([text, b.minX, 1 - b.maxY, b.maxX, 1 - b.minY])
+    }
+    return out
   }
 }

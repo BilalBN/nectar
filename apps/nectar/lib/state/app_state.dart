@@ -132,6 +132,7 @@ class AppState extends ChangeNotifier {
     if (isSyncSetUp) unawaited(syncNow());
     if (autoSync && book != null) unawaited(files.process());
     if (autoSync && book != null) unawaited(autoBackupIfDue());
+    if (autoSync && book != null) unawaited(lookForStatements());
     if (book != null) onBookChanged?.call();
   }
 
@@ -1328,7 +1329,58 @@ class AppState extends ChangeNotifier {
     _every = Timer.periodic(const Duration(minutes: 1), (_) {
       if (isSyncSetUp) unawaited(syncNow());
       unawaited(autoBackupIfDue());
+      unawaited(lookForStatements());
     });
+  }
+
+  // ------------------------------------------- statements saved from Gmail
+
+  /// New statements in Nectar/Statements in your Drive folder (saved there
+  /// from Gmail by the script in your Google account), not looked at yet.
+  List<File> newStatements = const [];
+
+  List<String> get _seenStatements =>
+      ((pref('statementsSeen') as List?) ?? const []).cast<String>();
+
+  /// Checks the Statements folder (Mac with a Drive folder only).
+  Future<void> lookForStatements() async {
+    if (!files.keepsDrive) return;
+    try {
+      final dir = await files.driveSubfolder('Statements');
+      if (dir == null) return;
+      final seen = _seenStatements.toSet();
+      final found = [
+        await for (final e in dir.list())
+          if (e is File &&
+              RegExp(
+                r'\.(pdf|xlsx|csv)$',
+                caseSensitive: false,
+              ).hasMatch(e.path) &&
+              !seen.contains(e.uri.pathSegments.last))
+            e,
+      ]..sort((a, b) => a.path.compareTo(b.path));
+      final before = newStatements.map((f) => f.path).join('|');
+      newStatements = found;
+      if (found.map((f) => f.path).join('|') != before) notifyListeners();
+    } on FileSystemException {
+      // Drive not there right now: try again next minute.
+    }
+  }
+
+  /// Looked at (or not wanted): stops showing as new. The file stays.
+  Future<void> statementSeen(File f) async {
+    final name = f.uri.pathSegments.last;
+    final seen = [..._seenStatements, name];
+    // The newest 500 are plenty to remember.
+    await setPref(
+      'statementsSeen',
+      seen.length > 500 ? seen.sublist(seen.length - 500) : seen,
+    );
+    newStatements = [
+      for (final x in newStatements)
+        if (x.path != f.path) x,
+    ];
+    notifyListeners();
   }
 
   void _syncSoon() {

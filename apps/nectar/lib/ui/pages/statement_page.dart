@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
@@ -34,14 +36,29 @@ Future<void> checkStatement(
   if (file == null || !context.mounted) return;
   final bytes = await file.readAsBytes();
   if (!context.mounted) return;
+  await checkStatementFile(context, state, account, file.name, bytes);
+}
 
+/// Read a statement file you already have (shared into Nectar, say) and
+/// open the comparison. With no [account], the statement's card or account
+/// number picks it, or you do.
+Future<void> checkStatementFile(
+  BuildContext context,
+  AppState state,
+  Account? account,
+  String name,
+  Uint8List bytes, {
+  StatementSource? opened,
+}) async {
   StatementSource src;
   try {
-    src = await openStatement(
-      file.name,
-      bytes,
-      askPassword: (retry) => _askPassword(context, retry),
-    );
+    src =
+        opened ??
+        await openStatement(
+          name,
+          bytes,
+          askPassword: (retry) => _askPassword(context, retry),
+        );
   } on WrongPassword {
     return;
   } catch (e) {
@@ -70,14 +87,57 @@ Future<void> checkStatement(
   }
   if (!context.mounted) return;
   final read = st;
+  final acct = account ?? await _accountFor(context, state, read);
+  if (acct == null || !context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => StatementPage(
         state: state,
-        account: account,
+        account: acct,
         statement: read,
-        fileName: file.name,
+        fileName: name,
       ),
+    ),
+  );
+}
+
+/// The account a statement is for: the one whose last 4 digits it shows,
+/// or the one you pick (cards first for a card statement).
+Future<Account?> _accountFor(
+  BuildContext context,
+  AppState state,
+  ReadStatement st,
+) async {
+  final live = state.book!.accounts.where((a) => !a.archived).toList();
+  final last4 = st.last4;
+  if (last4 != null) {
+    final hit = live.where((a) => a.last4 == last4).toList();
+    if (hit.length == 1) return hit.single;
+  }
+  live.sort((a, b) {
+    if (a.isCard != b.isCard) return (a.isCard == st.isCard) ? -1 : 1;
+    return a.name.compareTo(b.name);
+  });
+  return showDialog<Account>(
+    context: context,
+    builder: (ctx) => SimpleDialog(
+      key: const Key('statementAccount'),
+      title: Text(
+        last4 == null
+            ? 'Which account is this statement for?'
+            : 'Which account ends in $last4?',
+      ),
+      children: [
+        for (final a in live)
+          SimpleDialogOption(
+            key: Key('statementFor-${a.id}'),
+            onPressed: () => Navigator.of(ctx).pop(a),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(a.name),
+            ),
+          ),
+      ],
     ),
   );
 }
