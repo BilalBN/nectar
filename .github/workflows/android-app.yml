@@ -92,4 +92,5 @@ jobs:
         with:
           name: Nectar-android
           path: Nectar.apk
-          retention-days: 30
+          # Kept 5 days: enough to install, and stays under GitHub's storage limit.
+          retention-days: 5

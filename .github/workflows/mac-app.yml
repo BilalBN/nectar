@@ -65,4 +65,5 @@ jobs:
         with:
           name: Nectar-macOS
           path: Nectar.dmg
-          retention-days: 30
+          # Kept 5 days: enough to install, and stays under GitHub's storage limit.
+          retention-days: 5
