@@ -75,14 +75,22 @@ abstract class SheetsService {
 /// The ops for one tab's plan, in phases (each phase is one round trip).
 List<List<SheetOp>> opsFor(TabPlan p, TabSnapshot snap) {
   final edits = <SheetOp>[];
+  // Columns past the grid's edge: grown once for the id and new headings.
+  final widest = [
+    if (p.addIdHeader) p.idCol,
+    ...p.newHeaders.keys,
+  ].fold<int>(-1, (a, b) => a > b ? a : b);
+  final cols = snap.colCount;
+  if (cols != null && widest >= cols) {
+    edits.add(GrowColumns(p.tab, widest - cols + 1));
+  }
   if (p.addIdHeader) {
-    final cols = snap.colCount;
-    if (cols != null && p.idCol >= cols) {
-      edits.add(GrowColumns(p.tab, p.idCol - cols + 1));
-    }
     edits
       ..add(SetCells(p.tab, p.headerRow, p.idCol, [p.idName]))
       ..add(HideColumn(p.tab, p.idCol));
+  }
+  for (final e in p.newHeaders.entries) {
+    edits.add(SetCells(p.tab, p.headerRow, e.key, [e.value]));
   }
   for (final w in p.writes) {
     edits.add(SetCells(p.tab, w.row, w.col, [w.value]));

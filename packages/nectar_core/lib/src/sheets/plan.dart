@@ -53,6 +53,11 @@ abstract class TabAdapter {
 
   /// Columns Nectar fills, in order. Every other column is left alone.
   List<String> get inputs;
+
+  /// Columns Nectar writes but never reads back (a link to the bill):
+  /// changes typed there are written over, never brought in. Added at the
+  /// end if the sheet doesn't have them.
+  List<String> get outputs => const [];
   Set<String> get dateHeaders => const {};
 
   /// Nectar's records for this tab, by id.
@@ -240,6 +245,9 @@ class TabPlan {
   /// The "Nectar ID" heading has to be added.
   bool addIdHeader = false;
 
+  /// Output columns to add: column -> heading.
+  final Map<int, String> newHeaders = {};
+
   /// Last row that holds anything typed (rows below are free).
   int lastUsedRow = 0;
 
@@ -333,6 +341,13 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     throw FormatException('${a.tab}: no column "${missing.first}"');
   }
   plan.columns = heads;
+  final nextFree = () {
+    var c = titles.length;
+    while (c > 0 && titles[c - 1] == null) {
+      c--;
+    }
+    return c;
+  }();
   if (heads.containsKey(a.idColumn)) {
     plan.idCol = heads[a.idColumn]!;
   } else {
@@ -343,6 +358,18 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
       );
     }
     plan.addIdHeader = true;
+  }
+  // Output columns: where the sheet has them, else new ones at the end.
+  var add = [nextFree, plan.idCol + 1].reduce((x, y) => x > y ? x : y);
+  for (final o in a.outputs) {
+    final at = titles.indexOf(o, from);
+    if (at >= 0) {
+      heads[o] = at;
+    } else {
+      heads[o] = add;
+      plan.newHeaders[add] = o;
+      add++;
+    }
   }
 
   // Read the rows.
@@ -359,6 +386,13 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
   final nectarCells = {
     for (final e in records.entries) e.key: a.toCells(e.value),
   };
+  // What a change shows: the columns that come back, not the outputs.
+  Cells? shown(Cells? c) => c == null || a.outputs.isEmpty
+      ? c
+      : {
+          for (final e in c.entries)
+            if (!a.outputs.contains(e.key)) e.key: e.value,
+        };
   final nectarCanon = {
     for (final e in nectarCells.entries) e.key: canonOf(a, e.value),
   };
@@ -382,6 +416,8 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     }
   }
 
+  // Where each record's row is, for its output columns.
+  final rowOf = <String, int>{};
   var lastRecord = h;
   final blocking = <int>[];
   for (var r = h + 1; r < rows.length; r++) {
@@ -405,6 +441,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     }
     if (id != null && records.containsKey(id) && !seen.contains(id)) {
       seen.add(id);
+      rowOf[id] = r;
       final sc = sheetCanon(cells, id);
       final nc = nectarCanon[id]!;
       final last = state.synced[id];
@@ -424,7 +461,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
             id: id,
             sheet: cells,
             parsed: a.parse(cells, id: id),
-            nectar: nectarCells[id],
+            nectar: shown(nectarCells[id]),
             nectarRecord: records[id],
             canon: sc,
             title: a.describe(cells),
@@ -477,6 +514,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     final sc = sheetCanon(cells, null);
     final exact = take(byCanon, sc);
     if (exact != null) {
+      rowOf[exact] = r;
       plan.writes.add(CellWrite(r, plan.idCol, exact));
       after.synced[exact] = sc;
       seen.add(exact);
@@ -494,6 +532,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
       // The same entry, written differently in each. On a first sync
       // Nectar's version wins; after that, you choose.
       seen.add(loose);
+      rowOf[loose] = r;
       plan.writes.add(CellWrite(r, plan.idCol, loose));
       if (state.synced.isEmpty || state.force.contains(loose)) {
         writeDiff(r, cells, nectarCells[loose]!);
@@ -508,7 +547,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
             id: loose,
             sheet: cells,
             parsed: a.parse(cells, id: loose),
-            nectar: nectarCells[loose],
+            nectar: shown(nectarCells[loose]),
             nectarRecord: records[loose],
             canon: sc,
             title: a.describe(cells),
@@ -545,7 +584,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
           tab: a.tab,
           stateKey: a.key,
           id: id,
-          nectar: nectarCells[id],
+          nectar: shown(nectarCells[id]),
           nectarRecord: records[id],
           canon: nectarCanon[id]!,
           title: a.describe(nectarCells[id]!),
@@ -557,10 +596,23 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     plan.appends.add(
       NewRow(id, {
         for (final i in a.inputs) heads[i]!: toCell(nectarCells[id]![i]),
+        for (final o in a.outputs)
+          if (nectarCells[id]![o] != null)
+            heads[o]!: toCell(nectarCells[id]![o]),
         plan.idCol: id,
       }),
     );
     after.synced[id] = nectarCanon[id]!;
+  }
+  // Output columns, written as Nectar has them.
+  for (final e in rowOf.entries) {
+    for (final o in a.outputs) {
+      final want = toCell(nectarCells[e.key]![o]);
+      final col = heads[o]!;
+      if (norm(snap!.cell(e.value, col)) != norm(want)) {
+        plan.writes.add(CellWrite(e.value, col, want ?? ''));
+      }
+    }
   }
   plan.deletes.sort((x, y) => y.compareTo(x));
   if (a.sideBySide) {

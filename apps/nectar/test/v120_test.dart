@@ -201,4 +201,72 @@ void main() {
       for (final r in g) r.length > 3 ? r[3] : null,
     ], isNot(contains(gone.name)));
   });
+
+  testWidgets('Log tab: a Bill column links to the bill in Drive', (
+    tester,
+  ) async {
+    final book0 = sampleBook();
+    final t = book0.txns.first;
+    book0.attachments.addAll([
+      Attachment(
+        id: 'f1',
+        owner: 'txn:${t.id}',
+        name: 'bill.jpg',
+        size: 10,
+        sha256: 'x',
+        added: DateTime.utc(2026, 11),
+        drivePath: 'Personal/2026-11/bill.jpg',
+      ),
+      Attachment(
+        id: 'f2',
+        owner: 'txn:${t.id}',
+        name: 'second.pdf',
+        size: 10,
+        sha256: 'y',
+        added: DateTime.utc(2026, 11),
+      ),
+    ]);
+    final (state, _) = await startApp(tester, book: book0);
+    final book = state.book!;
+    final log = LogAdapter(book);
+    final mem = MemorySheets({
+      'Log': TabSnapshot('Log', [
+        log.inputs,
+        for (final x in book.txns)
+          [for (final h in log.inputs) toCell(log.toCells(x)[h])],
+      ]),
+    });
+    final asked = <String>[];
+    state.sheets = SheetsSync(
+      state,
+      service: (_, _) => mem,
+      findLink: (path) async {
+        asked.add(path);
+        return 'https://drive.google.com/file/d/abc/view';
+      },
+    );
+    await state.sheets.setKey(
+      '{"type":"service_account","client_email":"n@demo.iam.gserviceaccount.com"}',
+    );
+    await state.sheets.link(
+      SheetBook.personal,
+      'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit',
+    );
+    await state.sheets.syncNow();
+    expect(state.sheets.error, isNull);
+    expect(asked, ['Personal/2026-11/bill.jpg'], reason: 'only bills in Drive');
+    final g = mem.grids['Log']!;
+    final bill = g[0].indexOf('Bill');
+    expect(bill, greaterThan(log.inputs.length));
+    final row = g.indexWhere((r) => r.contains(t.id));
+    expect(
+      g[row][bill],
+      '=HYPERLINK("https://drive.google.com/file/d/abc/view","bill.jpg +1 more")',
+    );
+    expect(state.sheets.incoming, isEmpty);
+
+    // Looked up once: the next sync doesn't ask Drive again.
+    await state.sheets.syncNow();
+    expect(asked, hasLength(1));
+  });
 }

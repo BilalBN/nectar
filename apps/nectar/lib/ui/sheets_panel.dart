@@ -215,6 +215,30 @@ class SheetsPanel extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (g.id(SheetBook.personal) != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      g.billLinksProblem == null
+                          ? 'The Log tab\'s Bill column links to each '
+                                'entry\'s bill in Google Drive '
+                                '(${g.billLinks.length} linked so far).'
+                          : 'Bill column: the bill names show for now. To '
+                                'make them links: ${g.billLinksProblem} '
+                                '(Steps: console.cloud.google.com → your '
+                                'key\'s project → APIs → enable "Google Drive '
+                                'API"; then in Drive, share the "Nectar" '
+                                'folder with ${g.email ?? 'the key\'s email'} '
+                                'as Viewer.)',
+                      key: const Key('billLinksNote'),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: g.billLinksProblem == null
+                            ? NColors.muted
+                            : NColors.warn,
+                      ),
+                    ),
+                  ),
                 if (g.incoming.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
