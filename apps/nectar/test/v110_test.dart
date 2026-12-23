@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar/platform/bill_text.dart';
 import 'package:nectar/platform/share_in.dart';
 import 'package:nectar/platform/statement_file.dart';
+import 'package:nectar/platform/statement_passwords.dart';
 import 'package:nectar/ui/entry_editor.dart';
 import 'package:nectar/ui/pages/statement_page.dart';
 import 'package:nectar/ui/shared_in.dart';
@@ -181,7 +182,7 @@ void main() {
       null,
       'card.pdf',
       Uint8List(0),
-      opened: PdfSource(cardWords('4321')),
+      opened: OpenedStatement(PdfSource(cardWords('4321'))),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('statementAccount')), findsNothing);
@@ -205,7 +206,7 @@ void main() {
       null,
       'card.pdf',
       Uint8List(0),
-      opened: PdfSource(cardWords('9999')),
+      opened: OpenedStatement(PdfSource(cardWords('9999'))),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('statementAccount')), findsOneWidget);
@@ -269,5 +270,54 @@ void main() {
     // Still looked at next time: the file stays in Drive.
     await tester.runAsync(state.lookForStatements);
     expect(state.newStatements, isEmpty);
+  });
+
+  testWidgets('the card whose saved password opened it is picked', (
+    tester,
+  ) async {
+    final (state, _) = await startApp(tester, book: sampleBook());
+    await state.setPref('lock', false);
+    checkStatementFile(
+      appContext(tester),
+      state,
+      null,
+      'card.pdf',
+      Uint8List(0),
+      opened: OpenedStatement(
+        PdfSource(cardWords('9999')),
+        passwordOf: 'acc-hdfc-rupay-cc',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('statementAccount')), findsNothing);
+    expect(find.text('HDFC RuPay CC statement'), findsOneWidget);
+  });
+
+  testWidgets('a typed password with Remember is saved for the card you pick', (
+    tester,
+  ) async {
+    StatementPasswords.memoryForTests = {};
+    addTearDown(() => StatementPasswords.memoryForTests = null);
+    final (state, _) = await startApp(tester, book: sampleBook());
+    await state.setPref('lock', false);
+    checkStatementFile(
+      appContext(tester),
+      state,
+      null,
+      'card.pdf',
+      Uint8List(0),
+      opened: OpenedStatement(
+        PdfSource(cardWords('9999')),
+        typed: 'asha0101',
+        remember: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('statementFor-acc-sbi-octane-cc')));
+    await tester.pumpAndSettle();
+    expect(find.text('SBI Octane CC statement'), findsOneWidget);
+    expect(StatementPasswords.memoryForTests, {
+      'acc-sbi-octane-cc': 'asha0101',
+    });
   });
 }

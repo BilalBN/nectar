@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../../platform/statement_file.dart';
+import '../../platform/statement_passwords.dart';
 import '../../state/app_state.dart';
 import '../entry_editor.dart';
 import '../form_sheet.dart';
@@ -48,16 +49,17 @@ Future<void> checkStatementFile(
   Account? account,
   String name,
   Uint8List bytes, {
-  StatementSource? opened,
+  OpenedStatement? opened,
 }) async {
-  StatementSource src;
+  OpenedStatement o;
   try {
-    src =
+    o =
         opened ??
-        await openStatement(
+        await openWithSavedPasswords(
           name,
           bytes,
-          askPassword: (retry) => _askPassword(context, retry),
+          account: account,
+          ask: (retry) => _askPassword(context, retry),
         );
   } on WrongPassword {
     return;
@@ -66,6 +68,7 @@ Future<void> checkStatementFile(
     return;
   }
   if (!context.mounted) return;
+  final src = o.source;
 
   ReadStatement? st;
   while (st == null) {
@@ -87,8 +90,13 @@ Future<void> checkStatementFile(
   }
   if (!context.mounted) return;
   final read = st;
-  final acct = account ?? await _accountFor(context, state, read);
+  final acct = account ?? await _accountFor(context, state, read, o.passwordOf);
   if (acct == null || !context.mounted) return;
+  // A password you typed with "Remember" ticked: kept for this account.
+  if (o.typed != null && o.remember) {
+    await StatementPasswords.instance.save(acct.id, o.typed!);
+  }
+  if (!context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => StatementPage(
@@ -107,12 +115,22 @@ Future<Account?> _accountFor(
   BuildContext context,
   AppState state,
   ReadStatement st,
+  String? passwordOf,
 ) async {
   final live = state.book!.accounts.where((a) => !a.archived).toList();
   final last4 = st.last4;
   if (last4 != null) {
     final hit = live.where((a) => a.last4 == last4).toList();
     if (hit.length == 1) return hit.single;
+  }
+  // Opened with the password saved for an account: that one (unless the
+  // statement shows a different card number).
+  final byPassword = live.where((a) => a.id == passwordOf).firstOrNull;
+  if (byPassword != null &&
+      (last4 == null ||
+          byPassword.last4 == null ||
+          byPassword.last4 == last4)) {
+    return byPassword;
   }
   live.sort((a, b) {
     if (a.isCard != b.isCard) return (a.isCard == st.isCard) ? -1 : 1;
@@ -142,48 +160,63 @@ Future<Account?> _accountFor(
   );
 }
 
-Future<String?> _askPassword(BuildContext context, bool retry) {
+Future<(String, bool)?> _askPassword(BuildContext context, bool retry) {
   final c = TextEditingController();
-  return showDialog<String>(
+  var remember = true;
+  return showDialog<(String, bool)>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('This PDF has a password'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (retry)
-            Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'That password didn\'t open it. Try again.',
-                style: TextStyle(color: NColors.danger),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        key: const Key('statementPassword'),
+        title: const Text('This PDF has a password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (retry)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'That password didn\'t open it. Try again.',
+                  style: TextStyle(color: NColors.danger),
+                ),
+              ),
+            TextField(
+              key: const Key('statementPasswordField'),
+              controller: c,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+              onSubmitted: (v) => Navigator.of(ctx).pop((v, remember)),
+            ),
+            const SizedBox(height: 4),
+            CheckboxListTile(
+              key: const Key('rememberPassword'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: remember,
+              onChanged: (v) => set(() => remember = v ?? false),
+              title: const Text('Remember for this card'),
+              subtitle: Text(
+                'Banks use the same password every month. Kept only on '
+                'this device, never synced or backed up.',
+                style: TextStyle(fontSize: 12, color: NColors.muted),
               ),
             ),
-          TextField(
-            controller: c,
-            autofocus: true,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password'),
-            onSubmitted: (v) => Navigator.of(ctx).pop(v),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Used only to open the file here. Nectar doesn\'t keep it.',
-            style: TextStyle(fontSize: 12, color: NColors.muted),
+          FilledButton(
+            key: const Key('openWithPassword'),
+            onPressed: () => Navigator.of(ctx).pop((c.text, remember)),
+            child: const Text('Open'),
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(c.text),
-          child: const Text('Open'),
-        ),
-      ],
     ),
   );
 }

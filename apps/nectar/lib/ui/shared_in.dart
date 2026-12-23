@@ -3,6 +3,7 @@ import 'package:nectar_core/nectar_core.dart';
 
 import '../platform/share_in.dart';
 import '../platform/statement_file.dart';
+import '../platform/statement_passwords.dart';
 import '../state/app_state.dart';
 import 'entry_editor.dart';
 import 'pages/statement_page.dart';
@@ -54,21 +55,13 @@ Future<void> openShared(
 
 enum _Kind { statement, bill, locked }
 
-/// A PDF with a table of dated money rows (3 or more) is a statement.
-Future<(_Kind, StatementSource?)> _statementOrBill(SharedFile f) async {
+/// A PDF with a table of dated money rows (3 or more) is a statement. A
+/// locked one is tried with the saved statement passwords.
+Future<(_Kind, OpenedStatement?)> _statementOrBill(SharedFile f) async {
   try {
-    var locked = false;
-    final src = await openStatement(
-      f.name,
-      f.bytes,
-      askPassword: (_) async {
-        locked = true;
-        return null;
-      },
-    );
-    if (locked) return (_Kind.locked, null);
-    final st = readStatement(src, const {});
-    return st.lines.length >= 3 ? (_Kind.statement, src) : (_Kind.bill, null);
+    final o = await openWithSavedPasswords(f.name, f.bytes);
+    final st = readStatement(o.source, const {});
+    return st.lines.length >= 3 ? (_Kind.statement, o) : (_Kind.bill, null);
   } on WrongPassword {
     return (_Kind.locked, null);
   } catch (_) {
