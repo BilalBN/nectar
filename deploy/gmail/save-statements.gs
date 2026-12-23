@@ -16,13 +16,28 @@
 // 'Finance/Nectar/Statements'.
 const FOLDER = 'Nectar/Statements';
 
-// Which emails: a PDF attached and "statement" in the subject, from the
-// last two months. Add a bank here if its subject says something else,
-// e.g. OR subject:"card summary".
-const SEARCH =
-  'has:attachment filename:pdf ' +
-  '(subject:statement OR subject:"e-statement" OR subject:estatement) ' +
-  'newer_than:60d -label:nectar-saved';
+// Your banks: the part after the @ in the address their statements come
+// from. Add a line for a new bank or card. Only emails from these, with a
+// PDF attached, are saved.
+const BANKS = [
+  'idfcfirstbank.com', // IDFC FIRST credit card
+  'sbicard.com', // SBI Card
+  'indusind.com', // IndusInd credit card
+  'hdfcbank.net', // HDFC Bank (statements)
+  'hdfcbank.com', // HDFC Bank
+];
+
+// Also save any email with "statement" in the subject and a PDF, from any
+// sender (a bank not in the list above). Set to true to turn it on.
+const ANY_STATEMENT = false;
+
+function search() {
+  const from = BANKS.map((b) => `from:${b}`).join(' OR ');
+  const any = ANY_STATEMENT
+    ? ' OR subject:statement OR subject:"e-statement" OR subject:estatement'
+    : '';
+  return `has:attachment filename:pdf (${from}${any}) newer_than:60d -label:${LABEL}`;
+}
 
 const LABEL = 'nectar-saved';
 
@@ -39,7 +54,7 @@ function setUp() {
 function saveStatements() {
   const folder = folderAt(FOLDER);
   const label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
-  const threads = GmailApp.search(SEARCH, 0, 50);
+  const threads = GmailApp.search(search(), 0, 50);
   let saved = 0;
   for (const thread of threads) {
     for (const msg of thread.getMessages()) {

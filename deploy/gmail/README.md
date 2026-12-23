@@ -15,13 +15,16 @@ own has no such limit, and your email never passes through Nectar's server.
    statements come to, and click **New project**.
 2. Delete what's in the editor, paste all of `save-statements.gs`, and name
    the project "Nectar statements".
-3. If Nectar's Drive folder (Settings → Bills and files) is not "My Drive"
+3. Check `BANKS` at the top: it has the domains your IDFC, SBI Card,
+   IndusInd and HDFC statements come from. If one of your statement emails
+   comes from another address, add the part after the @.
+4. If Nectar's Drive folder (Settings → Bills and files) is not "My Drive"
    itself, change `FOLDER` at the top to match.
-4. Pick **setUp** in the function list at the top and click **Run**.
-5. Google asks to allow it: choose your account, then **Advanced** →
+5. Pick **setUp** in the function list at the top and click **Run**.
+6. Google asks to allow it: choose your account, then **Advanced** →
    **Go to Nectar statements (unsafe)** → **Allow**. ("Unsafe" only means
    Google hasn't reviewed a script you wrote for yourself.)
-6. The log shows how many statements it saved. From now on it runs every
+7. The log shows how many statements it saved. From now on it runs every
    morning.
 
 To stop it: script.google.com → the project → Triggers (clock icon) → delete.
