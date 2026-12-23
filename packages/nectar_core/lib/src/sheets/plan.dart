@@ -75,6 +75,39 @@ abstract class TabAdapter {
 
   /// How a record reads in a list ("12 Nov · Lunch · ₹250").
   String describe(Cells c);
+
+  /// A tab the sheet may not have: skipped then, not an error.
+  bool get optional => false;
+
+  /// Where this table's sync state is kept. Two tables in one tab need
+  /// a key each.
+  String get key => tab;
+
+  /// A table beside another in the same tab: only the columns from the
+  /// [fromHeader] heading to the [toHeader] heading are this table's. Rows
+  /// are never deleted (that would cut through the other table): a record
+  /// taken out clears its own cells.
+  String? get fromHeader => null;
+  String? get toHeader => null;
+  bool get sideBySide => fromHeader != null || toHeader != null;
+
+  /// The heading of the hidden column that holds each row's id.
+  String get idColumn => idHeader;
+
+  /// Single values beside a label above the table ("Monthly Limit" next to
+  /// 60000): label -> Nectar's value. Synced both ways like rows.
+  Map<String, Object?> fixedValues() => const {};
+
+  /// Reads a fixed value from the sheet: a [FixedValue] record, or issues.
+  Parsed parseFixed(String label, Object? value) =>
+      Parsed(FixedValue(label, value));
+}
+
+/// A single value beside a label in a tab (see [TabAdapter.fixedValues]).
+class FixedValue {
+  FixedValue(this.label, this.value);
+  final String label;
+  final Object? value;
 }
 
 /// What changed in the sheet, waiting for you.
@@ -104,9 +137,13 @@ class SheetChange {
     this.nectarRecord,
     required this.canon,
     required this.title,
-  });
+    String? stateKey,
+  }) : stateKey = stateKey ?? tab;
   final ChangeKind kind;
   final String tab;
+
+  /// Where its table keeps its sync state ([TabAdapter.key]).
+  final String stateKey;
 
   /// The sheet row (0-based), if the row exists.
   final int? row;
@@ -183,8 +220,20 @@ class TabState {
 }
 
 class TabPlan {
-  TabPlan(this.tab);
+  TabPlan(
+    this.tab, {
+    String? key,
+    this.idName = idHeader,
+    this.sideBySide = false,
+  }) : key = key ?? tab;
   final String tab;
+  final String key;
+
+  /// The id column's heading.
+  final String idName;
+
+  /// Shares its rows with another table (see [TabAdapter.sideBySide]).
+  final bool sideBySide;
   int headerRow = 0;
   int idCol = 0;
 
@@ -231,7 +280,12 @@ String canonOf(TabAdapter a, Cells c) =>
 
 /// Works out one tab.
 TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
-  final plan = TabPlan(a.tab);
+  final plan = TabPlan(
+    a.tab,
+    key: a.key,
+    idName: a.idColumn,
+    sideBySide: a.sideBySide,
+  );
   final rows = snap?.rows ?? const [];
 
   // Find the heading row: the first with the first two inputs in it.
@@ -247,14 +301,30 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     throw FormatException('${a.tab}: couldn\'t find the headings row');
   }
   plan.headerRow = h;
+  // This table's columns: all of them, or its window beside another table.
+  final titles = [for (final v in rows[h]) cellText(v)];
+  var from = 0, to = titles.length - 1;
+  if (a.fromHeader != null) {
+    from = titles.indexOf(a.fromHeader);
+    if (from < 0) {
+      throw FormatException('${a.tab}: no column "${a.fromHeader}"');
+    }
+  }
+  if (a.toHeader != null) {
+    to = titles.indexOf(a.toHeader, from);
+    if (to < 0) throw FormatException('${a.tab}: no column "${a.toHeader}"');
+  }
   final heads = <String, int>{};
-  var lastHead = 0;
-  for (var c = 0; c < rows[h].length; c++) {
-    final t = cellText(rows[h][c]);
+  var lastHead = from;
+  for (var c = from; c <= to; c++) {
+    final t = titles[c];
     if (t == null) continue;
     heads.putIfAbsent(t, () => c);
     lastHead = c;
   }
+  // Its id column is just past the window (found there on later syncs).
+  final idAt = titles.indexOf(a.idColumn, from);
+  if (idAt >= 0) heads[a.idColumn] = idAt;
   final missing = [
     for (final i in a.inputs)
       if (!heads.containsKey(i)) i,
@@ -263,10 +333,15 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     throw FormatException('${a.tab}: no column "${missing.first}"');
   }
   plan.columns = heads;
-  if (heads.containsKey(idHeader)) {
-    plan.idCol = heads[idHeader]!;
+  if (heads.containsKey(a.idColumn)) {
+    plan.idCol = heads[a.idColumn]!;
   } else {
     plan.idCol = lastHead + 1;
+    if (a.sideBySide && cellText(snap!.cell(h, plan.idCol)) != null) {
+      throw FormatException(
+        '${a.tab}: column ${plan.idCol + 1} needs to be empty for Nectar\'s ids',
+      );
+    }
     plan.addIdHeader = true;
   }
 
@@ -344,6 +419,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
           SheetChange(
             kind: both ? ChangeKind.both : ChangeKind.changed,
             tab: a.tab,
+            stateKey: a.key,
             row: r,
             id: id,
             sheet: cells,
@@ -427,6 +503,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
           SheetChange(
             kind: ChangeKind.both,
             tab: a.tab,
+            stateKey: a.key,
             row: r,
             id: loose,
             sheet: cells,
@@ -448,6 +525,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
       SheetChange(
         kind: ChangeKind.added,
         tab: a.tab,
+        stateKey: a.key,
         row: r,
         sheet: cells,
         parsed: a.parse(cells),
@@ -465,6 +543,7 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
         SheetChange(
           kind: ChangeKind.removed,
           tab: a.tab,
+          stateKey: a.key,
           id: id,
           nectar: nectarCells[id],
           nectarRecord: records[id],
@@ -484,6 +563,17 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     after.synced[id] = nectarCanon[id]!;
   }
   plan.deletes.sort((x, y) => y.compareTo(x));
+  if (a.sideBySide) {
+    // Clear this table's cells; the other table's stay put.
+    for (final r in plan.deletes) {
+      for (final i in a.inputs) {
+        plan.writes.add(CellWrite(r, heads[i]!, ''));
+      }
+      plan.writes.add(CellWrite(r, plan.idCol, ''));
+    }
+    plan.deletes.clear();
+  }
+  _fixed(a, snap!, h, state, plan, after);
   plan.after = after;
 
   // Where new rows go, and what's in the way.
@@ -492,9 +582,15 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     plan.templateRow = lastRecord;
     plan.formulaCols = [
       for (var c = 0; c < rows[lastRecord].length; c++)
-        if (isFormula(rows[lastRecord][c]) && c != plan.idCol) c,
+        if (isFormula(rows[lastRecord][c]) &&
+            c != plan.idCol &&
+            (!a.sideBySide || (c >= from && c <= to)))
+          c,
     ];
   }
+  // (Beside another table too: a whole row is inserted above a total row
+  // only when there's no free row left, which moves the other table down
+  // but never writes over it.)
   if (plan.appends.isNotEmpty) {
     final next = blocking.where((r) => r >= plan.appendAt).firstOrNull;
     if (next != null && next - plan.appendAt < plan.appends.length) {
@@ -503,4 +599,64 @@ TabPlan planTab(TabAdapter a, TabSnapshot? snap, TabState state) {
     }
   }
   return plan;
+}
+
+/// Single values beside a label above the table: written from Nectar,
+/// or brought back to approve when changed in the sheet.
+void _fixed(
+  TabAdapter a,
+  TabSnapshot snap,
+  int headerRow,
+  TabState state,
+  TabPlan plan,
+  TabState after,
+) {
+  final values = a.fixedValues();
+  if (values.isEmpty) return;
+  for (final e in values.entries) {
+    int? row, col;
+    for (var r = 0; r < headerRow && row == null; r++) {
+      final cells = snap.rows[r];
+      for (var c = 0; c < cells.length; c++) {
+        if (cellText(cells[c]) == e.key) {
+          row = r;
+          col = c + 1;
+          break;
+        }
+      }
+    }
+    if (row == null || col == null) continue;
+    final id = 'fixed:${e.key}';
+    final sheet = snap.cell(row, col);
+    final sc = norm(sheet), nc = norm(e.value);
+    final last = state.synced[id];
+    if (sc == nc) {
+      after.synced[id] = nc;
+    } else if (state.force.contains(id) ||
+        sc == last ||
+        last == null && sc.isEmpty) {
+      if (!isFormula(sheet)) {
+        plan.writes.add(CellWrite(row, col, toCell(e.value)));
+      }
+      after.synced[id] = nc;
+    } else {
+      plan.incoming.add(
+        SheetChange(
+          kind: last != null && nc != last
+              ? ChangeKind.both
+              : ChangeKind.changed,
+          tab: a.tab,
+          stateKey: a.key,
+          row: row,
+          id: id,
+          sheet: {e.key: sheet},
+          parsed: a.parseFixed(e.key, sheet),
+          nectar: {e.key: e.value},
+          canon: sc,
+          title: '${e.key}: ${sc.isEmpty ? '(empty)' : sc}',
+        ),
+      );
+      if (last != null) after.synced[id] = last;
+    }
+  }
 }

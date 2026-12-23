@@ -6,7 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' hide Category;
 import 'package:nectar_core/nectar_core.dart';
 
 import '../platform/google_sheets.dart';
@@ -145,7 +145,12 @@ class SheetsSync extends ChangeNotifier {
       service?.call(b, sid) ?? GoogleSheets(_googleAuth(), sid);
 
   List<TabAdapter> _adapters(SheetBook b) => b == SheetBook.personal
-      ? [LogAdapter(app.book!)]
+      ? [
+          LogAdapter(app.book!),
+          // The Plan tab, if the sheet has one.
+          LimitsAdapter(app.book!),
+          RecurringAdapter(app.book!),
+        ]
       : TrackerContext(app.book!).adapters();
 
   /// Every 5 minutes while the app is open.
@@ -241,6 +246,11 @@ class SheetsSync extends ChangeNotifier {
       final r = c.nectarRecord;
       if (r is Txn) {
         await app.deleteTxn(r.id);
+      } else if (r is Recurring) {
+        await app.deleteRecurring(r.id);
+      } else if (r is Category) {
+        // The limit row went: the category stays, without a limit.
+        await app.setCategoryLimit(r.name, null);
       } else if (r != null) {
         // A tracker row you deleted: a ledger entry stays as a personal one.
         await app.deleteBiz(r);
@@ -250,6 +260,14 @@ class SheetsSync extends ChangeNotifier {
       if (r == null || !(c.parsed?.ok ?? false)) return;
       if (r is Txn) {
         await app.putSheetTxn(r);
+      } else if (r is Recurring) {
+        await app.saveRecurring(r);
+      } else if (r is Category) {
+        await app.setCategoryLimit(r.name, r.monthlyLimit);
+      } else if (r is FixedValue) {
+        if (r.label == LimitsAdapter.monthlyLabel) {
+          await app.setMonthlyLimit(r.value as Paise?);
+        }
       } else if (r is BizAccount && ledgerIdOf(r.id) != null) {
         // Your own ledger accounts are edited in Nectar.
       } else {
@@ -264,7 +282,7 @@ class SheetsSync extends ChangeNotifier {
     final id = i.change.id;
     if (id == null) return ignore(i);
     final st = _states(i.book);
-    (st[i.change.tab] ??= TabState()).force.add(id);
+    (st[i.change.stateKey] ??= TabState()).force.add(id);
     await _setStates(i.book, st);
     await _resolved(i);
   }
@@ -272,7 +290,7 @@ class SheetsSync extends ChangeNotifier {
   /// Leaves a new sheet row out of Nectar (it's marked "skip" in the sheet).
   Future<void> ignore(Incoming i) async {
     final st = _states(i.book);
-    (st[i.change.tab] ??= TabState()).ignored.add(i.change.canon);
+    (st[i.change.stateKey] ??= TabState()).ignored.add(i.change.canon);
     await _setStates(i.book, st);
     await _resolved(i);
   }

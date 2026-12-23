@@ -32,6 +32,7 @@ export 'src/backup.dart';
 export 'src/sheets/values.dart';
 export 'src/sheets/plan.dart';
 export 'src/sheets/personal.dart';
+export 'src/sheets/plan_tab.dart';
 export 'src/sheets/xlsx_tabs.dart';
 export 'src/sheets/tracker.dart';
 export 'src/sheets/run.dart';

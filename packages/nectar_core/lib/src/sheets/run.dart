@@ -81,7 +81,7 @@ List<List<SheetOp>> opsFor(TabPlan p, TabSnapshot snap) {
       edits.add(GrowColumns(p.tab, p.idCol - cols + 1));
     }
     edits
-      ..add(SetCells(p.tab, p.headerRow, p.idCol, const [idHeader]))
+      ..add(SetCells(p.tab, p.headerRow, p.idCol, [p.idName]))
       ..add(HideColumn(p.tab, p.idCol));
   }
   for (final w in p.writes) {
@@ -99,7 +99,8 @@ List<List<SheetOp>> opsFor(TabPlan p, TabSnapshot snap) {
     }
     final need = p.appendAt + n - rows;
     if (need > 0) room.add(GrowRows(p.tab, need));
-    if (p.templateRow != null) {
+    // Beside another table, copying a whole row's look would restyle it.
+    if (p.templateRow != null && !p.sideBySide) {
       room.add(CopyFormat(p.tab, p.templateRow!, p.appendAt, n, p.idCol));
     }
     if (p.templateRow != null && p.formulaCols.isNotEmpty) {
@@ -215,7 +216,7 @@ class SheetRun {
   int get removed => plans.fold(0, (a, p) => a + p.deletes.length);
 
   /// Each tab's state to keep for next time.
-  Map<String, TabState> get states => {for (final p in plans) p.tab: p.after};
+  Map<String, TabState> get states => {for (final p in plans) p.key: p.after};
 }
 
 /// Reads the tabs, plans each and carries the plans out. Tabs missing from
@@ -226,10 +227,14 @@ Future<SheetRun> syncSheet(
   Map<String, TabState> states, {
   bool dryRun = false,
 }) async {
-  final tabs = await sheets.read([for (final a in adapters) a.tab]);
+  final tabs = await sheets.read({for (final a in adapters) a.tab}.toList());
   final missing = [
     for (final a in adapters)
-      if (!tabs.containsKey(a.tab)) a.tab,
+      if (!tabs.containsKey(a.tab) && !a.optional) a.tab,
+  ];
+  adapters = [
+    for (final a in adapters)
+      if (tabs.containsKey(a.tab)) a,
   ];
   if (missing.isNotEmpty) {
     throw FormatException(
@@ -238,7 +243,7 @@ Future<SheetRun> syncSheet(
   }
   final plans = [
     for (final a in adapters)
-      planTab(a, tabs[a.tab], states[a.tab] ?? TabState()),
+      planTab(a, tabs[a.tab], states[a.key] ?? TabState()),
   ];
   if (!dryRun) {
     // Phase by phase across tabs, so each phase is one round trip.

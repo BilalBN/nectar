@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar/platform/statement_file.dart';
+import 'package:nectar/state/sheets_sync.dart';
+import 'package:nectar_core/nectar_core.dart';
 import 'package:nectar/platform/statement_passwords.dart';
 import 'package:nectar/ui/pages/settings_page.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -109,5 +111,94 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('SBI Octane CC'), findsNothing);
     expect(StatementPasswords.memoryForTests, {'gone-account': 'old'});
+  });
+
+  testWidgets('Plan tab: limits and recurring payments sync both ways', (
+    tester,
+  ) async {
+    final (state, _) = await startApp(tester, book: sampleBook());
+    await state.setCategoryLimit('Fuel', rupeesToPaise(5000));
+    final book = state.book!;
+    final log = LogAdapter(book);
+    final rec = RecurringAdapter(book);
+    final limits = LimitsAdapter(book);
+    final logRows = <List<Object?>>[
+      log.inputs,
+      for (final t in book.txns)
+        [for (final h in log.inputs) toCell(log.toCells(t)[h])],
+    ];
+    final limited = book.categories.where((c) => c.monthlyLimit != null);
+    final n = [
+      limited.length,
+      book.recurring.length,
+    ].reduce((a, b) => a > b ? a : b);
+    final planRows = <List<Object?>>[
+      [
+        'Monthly Limit',
+        toCell(book.monthlyLimit == null ? null : book.monthlyLimit! / 100),
+      ],
+      [],
+      ['Category', 'Limit', null, ...rec.inputs],
+      for (var i = 0; i < n; i++)
+        [
+          if (i < limited.length) ...[
+            limited.elementAt(i).name,
+            limited.elementAt(i).monthlyLimit! / 100,
+          ] else ...[
+            null,
+            null,
+          ],
+          null,
+          if (i < book.recurring.length)
+            for (final h in rec.inputs)
+              toCell(rec.toCells(book.recurring[i])[h]),
+        ],
+    ];
+    final mem = MemorySheets({
+      'Log': TabSnapshot('Log', logRows),
+      'Plan': TabSnapshot('Plan', planRows),
+    });
+    state.sheets = SheetsSync(state, service: (_, _) => mem);
+    await state.sheets.setKey(
+      '{"type":"service_account","client_email":"n@demo.iam.gserviceaccount.com"}',
+    );
+    await state.sheets.link(
+      SheetBook.personal,
+      'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit',
+    );
+    await state.sheets.syncNow();
+    expect(state.sheets.error, isNull);
+    expect(state.sheets.incoming, isEmpty);
+    expect(limits.records(), isNotEmpty, reason: 'the sample has limits');
+
+    // In the sheet: a new monthly limit and a higher limit for a category.
+    final g = mem.grids['Plan']!;
+    g[0][1] = 75000;
+    final cat = g[3][0] as String;
+    g[3][1] = (g[3][1] as num) + 500;
+    await state.sheets.syncNow();
+    expect(state.sheets.incoming, hasLength(2));
+    await state.sheets.approveAllClean();
+    final b = state.book!;
+    expect(b.monthlyLimit, rupeesToPaise(75000));
+    final c = b.categories.firstWhere((x) => x.name == cat);
+    expect(c.monthlyLimit, rupeesToPaise((g[3][1] as num).toDouble()));
+
+    // Approving starts a sync of its own: let it finish.
+    for (var i = 0; i < 100 && state.sheets.running; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+    }
+
+    // In Nectar: a recurring payment goes; its cells in the sheet clear.
+    final gone = b.recurring.first;
+    await state.deleteRecurring(gone.id);
+    await state.sheets.syncNow();
+    expect(state.sheets.incoming, isEmpty);
+    expect(g[3][0], cat, reason: 'the limit beside it stays');
+    expect([
+      for (final r in g) r.length > 3 ? r[3] : null,
+    ], isNot(contains(gone.name)));
   });
 }

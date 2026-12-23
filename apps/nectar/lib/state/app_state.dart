@@ -520,6 +520,18 @@ class AppState extends ChangeNotifier {
     await _changed();
   }
 
+  /// Sets a category's monthly limit (null: none). A category not in
+  /// Nectar yet is added.
+  Future<void> setCategoryLimit(String name, Paise? limit) async {
+    final old = book!.categories
+        .where((c) => normalizeName(c.name) == normalizeName(name))
+        .firstOrNull;
+    _synced!.putCategory(
+      Category(old?.name ?? name.trim(), monthlyLimit: limit),
+    );
+    await _changed();
+  }
+
   /// Renames a category and moves its entries with it.
   Future<void> renameCategory(String from, String to) async {
     final n = to.trim();
