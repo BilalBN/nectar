@@ -100,6 +100,11 @@ class _EntryEditorState extends State<EntryEditor> {
   late final TextEditingController description = TextEditingController(
     text: d.description,
   );
+
+  /// What to claim back, when not the whole bill (empty: the whole bill).
+  late final TextEditingController claimAmount = TextEditingController(
+    text: d.claimAmount == null ? '' : amountInput(d.claimAmount!),
+  );
   late final Set<String> check = d.toCheck.toSet();
   List<Issue> issues = const [];
   bool saving = false;
@@ -194,6 +199,7 @@ class _EntryEditorState extends State<EntryEditor> {
     }
     amount.dispose();
     description.dispose();
+    claimAmount.dispose();
     super.dispose();
   }
 
@@ -274,6 +280,8 @@ class _EntryEditorState extends State<EntryEditor> {
     final v = evaluateArithmetic(amount.text);
     d.amount = v == null ? null : rupeesToPaise(v);
     d.description = description.text.trim();
+    final c = evaluateArithmetic(claimAmount.text);
+    d.claimAmount = c == null ? null : rupeesToPaise(c);
     setState(() => saving = true);
     final result = await widget.onSave(d);
     if (!mounted) return;
@@ -501,6 +509,27 @@ class _EntryEditorState extends State<EntryEditor> {
                         ),
                       ],
                     ),
+                    if (d.claim.isClaimable) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const Key('claimAmount'),
+                        controller: claimAmount,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Amount to claim (₹)',
+                          hintText: amount.text.trim().isEmpty
+                              ? 'The whole bill'
+                              : 'The whole bill: ${amount.text.trim()}',
+                          helperText:
+                              'Only if it isn\'t the whole bill. Claiming '
+                              'less: the rest counts as your own spending.',
+                          helperMaxLines: 2,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ],
                   ],
                 ],
                 if (showParty) ...[

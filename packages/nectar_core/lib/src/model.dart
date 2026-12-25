@@ -367,6 +367,7 @@ class Txn {
     this.source = TxnSource.typed,
     this.sheetRef,
     this.business,
+    this.claimAmount,
   });
 
   final String id;
@@ -396,6 +397,24 @@ class Txn {
   /// Set when this is business money (see [BizTag]).
   final BizTag? business;
 
+  /// What you claim back for it, when that isn't the whole bill: less
+  /// (the rest is your own spending) or more (extras on top). Null: the
+  /// whole amount.
+  final Paise? claimAmount;
+
+  /// What the claim is for: [claimAmount] if set, else the whole amount.
+  Paise get toClaimBack => claimAmount ?? amount;
+
+  /// The part of a company expense you're not claiming: yours, so it
+  /// counts as personal spending.
+  Paise get unclaimed =>
+      type == TxnType.expense &&
+          claim.isClaimable &&
+          claimAmount != null &&
+          claimAmount! < amount
+      ? amount - claimAmount!
+      : 0;
+
   Txn copyWith({
     DateTime? date,
     TxnType? type,
@@ -411,8 +430,10 @@ class Txn {
     TxnSource? source,
     String? sheetRef,
     BizTag? business,
+    Paise? claimAmount,
     bool clearBusiness = false,
     bool clearToAccount = false,
+    bool clearClaimAmount = false,
   }) => Txn(
     id: id,
     date: date ?? this.date,
@@ -429,6 +450,7 @@ class Txn {
     source: source ?? this.source,
     sheetRef: sheetRef ?? this.sheetRef,
     business: clearBusiness ? null : business ?? this.business,
+    claimAmount: clearClaimAmount ? null : claimAmount ?? this.claimAmount,
   );
 }
 

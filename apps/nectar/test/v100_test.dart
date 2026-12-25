@@ -68,7 +68,15 @@ void main() {
     final t = claimable.first;
     state.go(Section.claims);
     await tester.pumpAndSettle();
-    expect(find.text('Settled'), findsWidgets); // the filter
+    expect(find.textContaining('Settled'), findsWidgets); // the stage tab
+    await tester.tap(
+      find.byKey(Key('company-${state.book!.companies.groupOf(t.entity!)}')),
+    );
+    await tester.pumpAndSettle();
+    if (t.claim == Claim.claimed) {
+      await tester.tap(find.textContaining('Claimed ('));
+      await tester.pumpAndSettle();
+    }
     await tester.ensureVisible(find.byKey(Key('stage-${t.id}')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('stage-${t.id}')));

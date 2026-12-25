@@ -443,6 +443,7 @@ class AppState extends ChangeNotifier {
     ..category = t.category
     ..entity = t.entity
     ..claim = t.claim
+    ..claimAmount = t.claimAmount
     ..partyId = t.partyId;
 
   // ---------------------------------------------------------- accounts

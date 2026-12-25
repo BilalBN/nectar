@@ -20,6 +20,10 @@ class Draft {
   String? category;
   String? entity;
   Claim claim = Claim.none;
+
+  /// What to claim back, when it isn't the whole bill (see
+  /// [Txn.claimAmount]).
+  Paise? claimAmount;
   String? partyId;
   String? recurringId;
 

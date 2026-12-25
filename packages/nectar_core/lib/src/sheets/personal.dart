@@ -120,6 +120,10 @@ class LogAdapter extends TabAdapter {
       source: old?.source ?? TxnSource.sheet,
       sheetRef: old?.sheetRef,
       business: old?.business,
+      // Not in the sheet: kept while the entry is still claimed.
+      claimAmount: Claim.fromLabel(raw.claim).isClaimable
+          ? old?.claimAmount
+          : null,
     );
     return Parsed(t);
   }

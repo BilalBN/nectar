@@ -299,6 +299,14 @@ class NectarBook {
         claim: d.type == TxnType.expense ? d.claim : Claim.none,
         partyId: d.partyId,
         source: TxnSource.typed,
+        // Only when it's a claim and differs from the bill.
+        claimAmount:
+            d.type == TxnType.expense &&
+                d.claim.isClaimable &&
+                d.claimAmount != null &&
+                d.claimAmount != d.amount
+            ? d.claimAmount
+            : null,
       ),
       const <Issue>[],
     );
