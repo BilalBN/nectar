@@ -337,7 +337,13 @@ class AppState extends ChangeNotifier {
   final Directory? filesDir;
 
   /// Bills and other attached files.
-  late FileVault files = FileVault(this, root: filesDir);
+  // A files folder given (tests): no Mac sandbox bookmarks for its Drive
+  // folder, which only exist in the real app.
+  late FileVault files = FileVault(
+    this,
+    root: filesDir,
+    sandboxed: filesDir == null ? null : false,
+  );
 
   Future<void> saveFileRecord(Attachment a) async {
     _synced!.putFile(a);
