@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
 import '../../platform/statement_file.dart';
+import '../../platform/statement_passwords.dart';
 import '../../state/app_state.dart';
 import '../entry_editor.dart';
 import '../form_sheet.dart';
@@ -34,14 +37,30 @@ Future<void> checkStatement(
   if (file == null || !context.mounted) return;
   final bytes = await file.readAsBytes();
   if (!context.mounted) return;
+  await checkStatementFile(context, state, account, file.name, bytes);
+}
 
-  StatementSource src;
+/// Read a statement file you already have (shared into Nectar, say) and
+/// open the comparison. With no [account], the statement's card or account
+/// number picks it, or you do.
+Future<void> checkStatementFile(
+  BuildContext context,
+  AppState state,
+  Account? account,
+  String name,
+  Uint8List bytes, {
+  OpenedStatement? opened,
+}) async {
+  OpenedStatement o;
   try {
-    src = await openStatement(
-      file.name,
-      bytes,
-      askPassword: (retry) => _askPassword(context, retry),
-    );
+    o =
+        opened ??
+        await openWithSavedPasswords(
+          name,
+          bytes,
+          account: account,
+          ask: (retry) => _askPassword(context, retry),
+        );
   } on WrongPassword {
     return;
   } catch (e) {
@@ -49,6 +68,7 @@ Future<void> checkStatement(
     return;
   }
   if (!context.mounted) return;
+  final src = o.source;
 
   ReadStatement? st;
   while (st == null) {
@@ -70,60 +90,133 @@ Future<void> checkStatement(
   }
   if (!context.mounted) return;
   final read = st;
+  final acct = account ?? await _accountFor(context, state, read, o.passwordOf);
+  if (acct == null || !context.mounted) return;
+  // A password you typed with "Remember" ticked: kept for this account.
+  if (o.typed != null && o.remember) {
+    await StatementPasswords.instance.save(acct.id, o.typed!);
+  }
+  if (!context.mounted) return;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => StatementPage(
         state: state,
-        account: account,
+        account: acct,
         statement: read,
-        fileName: file.name,
+        fileName: name,
       ),
     ),
   );
 }
 
-Future<String?> _askPassword(BuildContext context, bool retry) {
-  final c = TextEditingController();
-  return showDialog<String>(
+/// The account a statement is for: the one whose last 4 digits it shows,
+/// or the one you pick (cards first for a card statement).
+Future<Account?> _accountFor(
+  BuildContext context,
+  AppState state,
+  ReadStatement st,
+  String? passwordOf,
+) async {
+  final live = state.book!.accounts.where((a) => !a.archived).toList();
+  final last4 = st.last4;
+  if (last4 != null) {
+    final hit = live.where((a) => a.last4 == last4).toList();
+    if (hit.length == 1) return hit.single;
+  }
+  // Opened with the password saved for an account: that one (unless the
+  // statement shows a different card number).
+  final byPassword = live.where((a) => a.id == passwordOf).firstOrNull;
+  if (byPassword != null &&
+      (last4 == null ||
+          byPassword.last4 == null ||
+          byPassword.last4 == last4)) {
+    return byPassword;
+  }
+  live.sort((a, b) {
+    if (a.isCard != b.isCard) return (a.isCard == st.isCard) ? -1 : 1;
+    return a.name.compareTo(b.name);
+  });
+  return showDialog<Account>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('This PDF has a password'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (retry)
-            Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text(
-                'That password didn\'t open it. Try again.',
-                style: TextStyle(color: NColors.danger),
+    builder: (ctx) => SimpleDialog(
+      key: const Key('statementAccount'),
+      title: Text(
+        last4 == null
+            ? 'Which account is this statement for?'
+            : 'Which account ends in $last4?',
+      ),
+      children: [
+        for (final a in live)
+          SimpleDialogOption(
+            key: Key('statementFor-${a.id}'),
+            onPressed: () => Navigator.of(ctx).pop(a),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(a.name),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+Future<(String, bool)?> _askPassword(BuildContext context, bool retry) {
+  final c = TextEditingController();
+  var remember = true;
+  return showDialog<(String, bool)>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) => AlertDialog(
+        key: const Key('statementPassword'),
+        title: const Text('This PDF has a password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (retry)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'That password didn\'t open it. Try again.',
+                  style: TextStyle(color: NColors.danger),
+                ),
+              ),
+            TextField(
+              key: const Key('statementPasswordField'),
+              controller: c,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+              onSubmitted: (v) => Navigator.of(ctx).pop((v, remember)),
+            ),
+            const SizedBox(height: 4),
+            CheckboxListTile(
+              key: const Key('rememberPassword'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: remember,
+              onChanged: (v) => set(() => remember = v ?? false),
+              title: const Text('Remember for this card'),
+              subtitle: Text(
+                'Banks use the same password every month. Kept only on '
+                'this device, never synced or backed up.',
+                style: TextStyle(fontSize: 12, color: NColors.muted),
               ),
             ),
-          TextField(
-            controller: c,
-            autofocus: true,
-            obscureText: true,
-            decoration: const InputDecoration(labelText: 'Password'),
-            onSubmitted: (v) => Navigator.of(ctx).pop(v),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Used only to open the file here. Nectar doesn\'t keep it.',
-            style: TextStyle(fontSize: 12, color: NColors.muted),
+          FilledButton(
+            key: const Key('openWithPassword'),
+            onPressed: () => Navigator.of(ctx).pop((c.text, remember)),
+            child: const Text('Open'),
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(c.text),
-          child: const Text('Open'),
-        ),
-      ],
     ),
   );
 }
@@ -363,7 +456,10 @@ class _StatementPageState extends State<StatementPage> {
     final extra = r.of(FindingKind.extra).toList();
     final groups = r.of(FindingKind.group).toList();
     final splits = r.of(FindingKind.split).toList();
-    final matched = r.of(FindingKind.matched).length + splits.length;
+    final matched =
+        r.of(FindingKind.matched).length +
+        splits.length +
+        r.of(FindingKind.combined).length;
 
     // Repeats together: "Ziyans Cafe" × 3.
     final byName = <String, List<Finding>>{};
@@ -413,25 +509,46 @@ class _StatementPageState extends State<StatementPage> {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  for (final (label, value, warn) in [
-                    (
-                      'Bank balance, ${shortDate(r.to)}',
-                      r.statementClosing == null
-                          ? '-'
-                          : moneyExact(r.statementClosing!),
-                      false,
-                    ),
-                    (
-                      'Nectar balance, ${shortDate(r.to)}',
-                      moneyExact(r.nectarClosing),
-                      false,
-                    ),
-                    (
-                      'Difference',
-                      r.gap == null ? '-' : moneyExact(r.gap!),
-                      (r.gap ?? 0) != 0,
-                    ),
-                  ])
+                  for (final (label, value, warn)
+                      in st.isCard
+                          // A card statement has no running balance: show what
+                          // it says you spent and paid instead.
+                          ? [
+                              (
+                                'Spent, by the statement',
+                                moneyExact(st.totalOut),
+                                false,
+                              ),
+                              (
+                                'Paid or refunded',
+                                moneyExact(st.totalIn),
+                                false,
+                              ),
+                              (
+                                'Nectar balance, ${shortDate(r.to)}',
+                                moneyExact(r.nectarClosing),
+                                false,
+                              ),
+                            ]
+                          : [
+                              (
+                                'Bank balance, ${shortDate(r.to)}',
+                                r.statementClosing == null
+                                    ? '-'
+                                    : moneyExact(r.statementClosing!),
+                                false,
+                              ),
+                              (
+                                'Nectar balance, ${shortDate(r.to)}',
+                                moneyExact(r.nectarClosing),
+                                false,
+                              ),
+                              (
+                                'Difference',
+                                r.gap == null ? '-' : moneyExact(r.gap!),
+                                (r.gap ?? 0) != 0,
+                              ),
+                            ])
                     SizedBox(
                       width: w,
                       child: StatTile(label: label, value: value, warn: warn),
@@ -625,7 +742,11 @@ class _StatementPageState extends State<StatementPage> {
     return _banner(
       good: good,
       icon: good ? Icons.verified_outlined : Icons.warning_amber_rounded,
-      text: good
+      text: good && st.totalsChecked
+          ? 'Read ${st.lines.length} rows: ${moneyExact(st.totalOut)} spent and '
+                '${moneyExact(st.totalIn)} paid or refunded, the same totals '
+                'the statement shows.'
+          : good
           ? 'Read ${st.lines.length} rows, and every running balance checks out.'
           : st.hasBalance
           ? 'Read ${st.lines.length} rows, but ${st.brokenRows.length} don\'t agree with the running balance '

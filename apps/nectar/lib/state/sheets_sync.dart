@@ -6,9 +6,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' hide Category;
 import 'package:nectar_core/nectar_core.dart';
 
+import '../platform/google_drive.dart';
 import '../platform/google_sheets.dart';
 import '../platform/problem_log.dart';
 import 'app_state.dart';
@@ -24,11 +25,74 @@ class Incoming {
 }
 
 class SheetsSync extends ChangeNotifier {
-  SheetsSync(this.app, {this.service});
+  SheetsSync(this.app, {this.service, this.findLink});
   final AppState app;
 
   /// Tests pass memory sheets; the app talks to Google.
   final SheetsService Function(SheetBook which, String id)? service;
+
+  /// Tests: finds a bill's Drive link by its path in the Nectar folder.
+  final Future<String?> Function(String path)? findLink;
+  GoogleDriveLinks? _drive;
+
+  /// Drive links found for bills: attachment id -> link.
+  Map<String, String> get billLinks =>
+      ((_cfg['billLinks'] as Map?) ?? const {}).cast<String, String>();
+
+  /// Why bill links can't be found right now (null: they can).
+  String? get billLinksProblem => _cfg['billLinksProblem'] as String?;
+
+  /// Looks up links for bills saved in Drive that don't have one yet, a
+  /// few dozen per sync. Each is looked up once.
+  Future<void> _findBillLinks() async {
+    final book = app.book!;
+    final known = billLinks;
+    final todo = [
+      for (final a in book.attachments)
+        if (a.owner.startsWith('txn:') &&
+            a.drivePath != null &&
+            !known.containsKey(a.id))
+          a,
+    ].take(40).toList();
+    if (todo.isEmpty) {
+      if (billLinksProblem != null) {
+        await _save({..._cfg, 'billLinksProblem': null});
+      }
+      return;
+    }
+    final found = {...known};
+    String? problem;
+    try {
+      final find =
+          findLink ?? (_drive ??= GoogleDriveLinks(_googleAuth())).linkFor;
+      for (final a in todo) {
+        final link = await find(a.drivePath!);
+        if (link != null) found[a.id] = link;
+      }
+    } on DriveError catch (e) {
+      problem = e.message;
+    } on SheetsError catch (e) {
+      problem = e.message;
+    }
+    await _save({..._cfg, 'billLinks': found, 'billLinksProblem': problem});
+  }
+
+  /// The Bill column for an entry: a link to its bill (the first, if it has
+  /// several), or the file names until Drive has them.
+  Object? _billCell(Txn t) {
+    final files = app.book!.filesFor('txn:${t.id}');
+    if (files.isEmpty) return null;
+    final links = billLinks;
+    final more = files.length > 1 ? ' +${files.length - 1} more' : '';
+    final first = files.firstWhere(
+      (a) => links.containsKey(a.id),
+      orElse: () => files.first,
+    );
+    final link = links[first.id];
+    if (link == null) return files.map((a) => a.name).join(', ');
+    String q(String x) => x.replaceAll('"', '""');
+    return '=HYPERLINK("${q(link)}","${q(first.name)}$more")';
+  }
 
   GoogleSheetsAuth? _auth;
   Timer? _timer;
@@ -145,7 +209,12 @@ class SheetsSync extends ChangeNotifier {
       service?.call(b, sid) ?? GoogleSheets(_googleAuth(), sid);
 
   List<TabAdapter> _adapters(SheetBook b) => b == SheetBook.personal
-      ? [LogAdapter(app.book!)]
+      ? [
+          LogAdapter(app.book!, bill: _billCell),
+          // The Plan tab, if the sheet has one.
+          LimitsAdapter(app.book!),
+          RecurringAdapter(app.book!),
+        ]
       : TrackerContext(app.book!).adapters();
 
   /// Every 5 minutes while the app is open.
@@ -208,6 +277,7 @@ class SheetsSync extends ChangeNotifier {
     for (final b in SheetBook.values) {
       final sid = id(b);
       if (sid == null) continue;
+      if (b == SheetBook.personal) await _findBillLinks();
       final run = await syncSheet(_service(b, sid), _adapters(b), _states(b));
       if (gen != _generation) return;
       await _setStates(b, run.states);
@@ -241,6 +311,11 @@ class SheetsSync extends ChangeNotifier {
       final r = c.nectarRecord;
       if (r is Txn) {
         await app.deleteTxn(r.id);
+      } else if (r is Recurring) {
+        await app.deleteRecurring(r.id);
+      } else if (r is Category) {
+        // The limit row went: the category stays, without a limit.
+        await app.setCategoryLimit(r.name, null);
       } else if (r != null) {
         // A tracker row you deleted: a ledger entry stays as a personal one.
         await app.deleteBiz(r);
@@ -250,6 +325,14 @@ class SheetsSync extends ChangeNotifier {
       if (r == null || !(c.parsed?.ok ?? false)) return;
       if (r is Txn) {
         await app.putSheetTxn(r);
+      } else if (r is Recurring) {
+        await app.saveRecurring(r);
+      } else if (r is Category) {
+        await app.setCategoryLimit(r.name, r.monthlyLimit);
+      } else if (r is FixedValue) {
+        if (r.label == LimitsAdapter.monthlyLabel) {
+          await app.setMonthlyLimit(r.value as Paise?);
+        }
       } else if (r is BizAccount && ledgerIdOf(r.id) != null) {
         // Your own ledger accounts are edited in Nectar.
       } else {
@@ -264,7 +347,7 @@ class SheetsSync extends ChangeNotifier {
     final id = i.change.id;
     if (id == null) return ignore(i);
     final st = _states(i.book);
-    (st[i.change.tab] ??= TabState()).force.add(id);
+    (st[i.change.stateKey] ??= TabState()).force.add(id);
     await _setStates(i.book, st);
     await _resolved(i);
   }
@@ -272,7 +355,7 @@ class SheetsSync extends ChangeNotifier {
   /// Leaves a new sheet row out of Nectar (it's marked "skip" in the sheet).
   Future<void> ignore(Incoming i) async {
     final st = _states(i.book);
-    (st[i.change.tab] ??= TabState()).ignored.add(i.change.canon);
+    (st[i.change.stateKey] ??= TabState()).ignored.add(i.change.canon);
     await _setStates(i.book, st);
     await _resolved(i);
   }

@@ -80,6 +80,8 @@ void main() {
     final snacks = state.book!.txns.firstWhere(
       (t) => t.description == 'Office snacks',
     );
+    await tester.tap(find.byKey(const Key('company-CAX')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('claim-${snacks.id}')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mark 1 claimed'));

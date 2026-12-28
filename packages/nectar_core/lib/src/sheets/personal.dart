@@ -8,8 +8,15 @@ import 'plan.dart';
 import 'values.dart';
 
 class LogAdapter extends TabAdapter {
-  LogAdapter(this.book);
+  LogAdapter(this.book, {this.bill});
   final NectarBook book;
+
+  /// What the "Bill" column shows for an entry (a link to its bill). No
+  /// Bill column without it.
+  final Object? Function(Txn t)? bill;
+
+  @override
+  List<String> get outputs => bill == null ? const [] : const ['Bill'];
 
   @override
   String get tab => 'Log';
@@ -56,6 +63,7 @@ class LogAdapter extends TabAdapter {
           : book.parties.where((p) => p.id == t.partyId).firstOrNull?.name,
       'To Account': _account(t.toAccountId),
       'Notes': t.notes,
+      if (bill != null) 'Bill': bill!(t),
     };
   }
 
@@ -112,6 +120,10 @@ class LogAdapter extends TabAdapter {
       source: old?.source ?? TxnSource.sheet,
       sheetRef: old?.sheetRef,
       business: old?.business,
+      // Not in the sheet: kept while the entry is still claimed.
+      claimAmount: Claim.fromLabel(raw.claim).isClaimable
+          ? old?.claimAmount
+          : null,
     );
     return Parsed(t);
   }

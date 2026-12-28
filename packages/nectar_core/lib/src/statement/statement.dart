@@ -5,6 +5,8 @@
 // its own work: every row must agree with the running balance
 // (previous balance ± amount = new balance). A statement that doesn't add
 // up is reported, never guessed.
+import 'dart:math' as math;
+
 import '../model.dart';
 import '../money.dart';
 
@@ -90,6 +92,8 @@ class ReadStatement {
     List<String>? warnings,
     this.holder,
     this.accountNumber,
+    this.isCard = false,
+    this.totalsChecked = false,
   }) : brokenRows = brokenRows ?? [],
        warnings = warnings ?? [];
 
@@ -109,6 +113,13 @@ class ReadStatement {
   final String? holder;
   final String? accountNumber;
 
+  /// A credit card statement: purchases out, payments and refunds in.
+  final bool isCard;
+
+  /// The rows' total purchases and payments match the totals the
+  /// statement prints itself (card statements have no running balance).
+  final bool totalsChecked;
+
   /// Last four digits of [accountNumber].
   String? get last4 {
     final d = accountNumber?.replaceAll(RegExp(r'[^0-9]'), '') ?? '';
@@ -121,7 +132,14 @@ class ReadStatement {
 
   /// Read and every running balance agrees.
   bool get addsUp =>
-      lines.isNotEmpty && brokenRows.isEmpty && balanceRowsChecked > 0;
+      lines.isNotEmpty &&
+      ((brokenRows.isEmpty && balanceRowsChecked > 0) || totalsChecked);
+
+  /// Money out (purchases, charges) and in (payments, refunds), as
+  /// positive amounts.
+  Paise get totalOut =>
+      lines.fold(0, (a, l) => l.amount < 0 ? a - l.amount : a);
+  Paise get totalIn => lines.fold(0, (a, l) => l.amount > 0 ? a + l.amount : a);
 
   DateTime? get from => lines.isEmpty ? null : lines.first.date;
   DateTime? get to => lines.isEmpty ? null : lines.last.date;
@@ -392,8 +410,34 @@ bool _isEndOfTable(String text) {
       t.contains('generated on');
 }
 
-/// Reads a statement from the words of a PDF.
+/// Reads a statement from the words of a PDF: a bank account statement
+/// (a table with a running balance) or a credit card statement.
 ReadStatement readPdfStatement(
+  List<PdfWord> words, {
+  Map<String, StatementLayout> layouts = const {},
+}) {
+  ReadStatement? bank;
+  StatementReadError? error;
+  try {
+    bank = _readBankPdf(words, layouts: layouts);
+    // Every running balance checks out: that's a bank statement.
+    if (bank.addsUp) return bank;
+  } on StatementReadError catch (e) {
+    error = e;
+  }
+  final card = readCardStatement(words);
+  if (card != null &&
+      (card.totalsChecked ||
+          // A table whose columns you set once for that bank comes first.
+          (bank == null && error?.headers == null) ||
+          (bank != null && card.lines.length > bank.lines.length))) {
+    return card;
+  }
+  if (bank != null) return bank;
+  throw error!;
+}
+
+ReadStatement _readBankPdf(
   List<PdfWord> words, {
   Map<String, StatementLayout> layouts = const {},
 }) {
@@ -698,6 +742,13 @@ ReadStatement _finish(
     holder ??= nameRe.firstMatch(t)?.group(1)?.trim();
     number ??= numRe.firstMatch(t)?.group(1);
   }
+  // The name printed twice side by side ("BILAL KHAN BILAL KHAN").
+  final parts = holder?.split(' ') ?? const <String>[];
+  if (parts.length.isEven && parts.length >= 2) {
+    final half = parts.length ~/ 2;
+    final a = parts.take(half).join(' '), b = parts.skip(half).join(' ');
+    if (a.toLowerCase() == b.toLowerCase()) holder = a;
+  }
   return (holder: holder, accountNumber: number);
 }
 
@@ -923,4 +974,241 @@ String cleanNarration(String narration) {
       ? name
       : '$name - $rest';
   return out.length > 70 ? out.substring(0, 70).trim() : out;
+}
+
+// ------------------------------------------------ credit card statements
+
+/// Rupee signs some banks print as letters in their PDFs: "C10.00",
+/// "r1,126.00", "`".
+final _glyph = RegExp(r'^[Cr`₹](?=[0-9])');
+final _time = RegExp(r'^\|?\d{1,2}:\d{2}(?::\d{2})?$');
+
+Paise? _cardMoney(String raw) {
+  final m = parseMoneyCell(raw.replaceFirst(_glyph, ''), strict: true);
+  return m?.value;
+}
+
+class _CardToken {
+  _CardToken(this.index, this.value, this.credit, this.x1);
+  final int index;
+  final Paise value;
+  final bool credit;
+  final double x1;
+}
+
+class _CardRow {
+  _CardRow(this.line, this.date, this.descFrom, this.tokens);
+  final _Line line;
+  final DateTime date;
+  final int descFrom;
+  final List<_CardToken> tokens;
+  _CardToken? picked;
+
+  /// Where the description stops: a wide gap starts the next column (a
+  /// category or reward points, on some banks).
+  late int descTo;
+  final before = <String>[];
+  final extra = <String>[];
+}
+
+/// Reads a credit card statement: rows like "21/10/2026  UBER INDIA ...
+/// 150.55 DR", "01 Dec 26  PAYMENT RECEIVED  53,304.00 C" or
+/// "14/11/2026| 00:11  UPI-CAFE  + C 45,072.00". Purchases come out
+/// negative, payments and refunds positive. Null when there are no such
+/// rows.
+ReadStatement? readCardStatement(List<PdfWord> words) {
+  final lines = _lines(words);
+  final rows = <_CardRow>[];
+  for (final l in lines) {
+    final ws = l.words;
+    DateTime? date;
+    var k = 0;
+    for (var n = 1; n <= 3 && n <= ws.length; n++) {
+      final t = ws.take(n).map((w) => w.text).join(' ').replaceAll('|', '');
+      final d = parseStatementDate(t.trim());
+      if (d != null) {
+        date = d;
+        k = n;
+      }
+    }
+    if (date == null) continue;
+    var i = k;
+    if (i < ws.length && _time.hasMatch(ws[i].text)) i++;
+    final tokens = <_CardToken>[];
+    for (var j = i; j < ws.length; j++) {
+      final v = _cardMoney(ws[j].text);
+      if (v == null) continue;
+      final next = j + 1 < ws.length ? ws[j + 1].text.toLowerCase() : '';
+      final raw = ws[j].text.toLowerCase();
+      var credit = raw.endsWith('cr') || next == 'cr' || next == 'c';
+      for (var b = j - 1; b >= i && b >= j - 2; b--) {
+        if (ws[b].text == '+') credit = true;
+      }
+      if (raw.endsWith('dr') || next == 'dr' || next == 'd') credit = false;
+      tokens.add(_CardToken(j, v.abs(), credit || v < 0, ws[j].x1));
+    }
+    if (tokens.isEmpty) continue;
+    rows.add(_CardRow(l, date, i, tokens));
+  }
+  if (rows.isEmpty) return null;
+
+  // The amount column: where most rows have a money value (a summary box
+  // beside some rows doesn't count).
+  final votes = <int, int>{};
+  for (final r in rows) {
+    for (final t in {for (final t in r.tokens) (t.x1 / 12).round()}) {
+      votes[t] = (votes[t] ?? 0) + 1;
+    }
+  }
+  final col = votes.entries.reduce((a, b) => a.value >= b.value ? a : b).key;
+  for (final r in rows) {
+    r.picked = r.tokens
+        .where((t) => ((t.x1 / 12).round() - col).abs() <= 1)
+        .firstOrNull;
+  }
+  final kept = rows.where((r) => r.picked != null).toList();
+  if (kept.isEmpty) return null;
+
+  // Dates far from the rest (a due date next to a summary figure) aren't
+  // transactions.
+  final days = [for (final r in kept) r.date.millisecondsSinceEpoch]..sort();
+  final mid = DateTime.fromMillisecondsSinceEpoch(
+    days[days.length ~/ 2],
+    isUtc: true,
+  );
+  kept.removeWhere((r) => r.date.difference(mid).inDays.abs() > 62);
+
+  // A description printed on lines just above or below the row's own
+  // line (wrapped text beside a vertically centred date and amount).
+  final rowLines = {for (final r in rows) r.line};
+  for (final r in kept) {
+    final ws = r.line.words;
+    if (r.descFrom >= r.picked!.index) {
+      // Nothing on the row's own line: it's all on the lines around it.
+      r.descTo = r.descFrom;
+      continue;
+    }
+    var to = r.descFrom;
+    while (to + 1 < r.picked!.index &&
+        ws[to + 1].x0 - ws[to].x1 <= 30 &&
+        ws[to + 1].text != '+') {
+      to++;
+    }
+    r.descTo = to + 1;
+  }
+  for (final r in kept) {
+    final h = r.line.bottom - r.line.top;
+    final left = r.descFrom > 0 ? r.line.words[r.descFrom - 1].x1 : 0.0;
+    final right = r.descTo > r.descFrom
+        ? math.min(
+            r.line.words[r.picked!.index].x0,
+            r.line.words[r.descTo - 1].x1 + 30,
+          )
+        : r.line.words[r.picked!.index].x0;
+    for (final other in lines) {
+      if (other.page != r.line.page || rowLines.contains(other)) continue;
+      final gapAbove = r.line.top - other.bottom;
+      final gapBelow = other.top - r.line.bottom;
+      if (gapAbove > h * 0.4 || gapBelow > h * 0.4) continue;
+      if (other.top > r.line.bottom + h || other.bottom < r.line.top - h) {
+        continue;
+      }
+      final ws = other.words.where((w) => w.x0 >= left && w.x1 <= right);
+      if (ws.isEmpty || ws.any((w) => _cardMoney(w.text) != null)) continue;
+      final t = ws.map((w) => w.text).join(' ');
+      if (other.top < r.line.top) {
+        r.before.add(t);
+      } else {
+        r.extra.add(t);
+      }
+    }
+  }
+
+  final out = <StatementLine>[];
+  for (var n = 0; n < kept.length; n++) {
+    final r = kept[n];
+    final p = r.picked!;
+    final desc = [
+      ...r.before,
+      r.line.words
+          .sublist(r.descFrom, r.descTo)
+          .map((w) => w.text)
+          // Rupee signs, "+" for a credit, and a bank's "Convert to EMI"
+          // button aren't part of what it was.
+          .where(
+            (t) =>
+                t != '+' && t != 'Convert' && !RegExp(r'^[Cr`₹]$').hasMatch(t),
+          )
+          .join(' '),
+      ...r.extra,
+    ].join(' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (!RegExp(r'[A-Za-z]{2,}').hasMatch(desc)) continue;
+    out.add(
+      StatementLine(
+        index: out.length,
+        date: r.date,
+        narration: desc,
+        amount: p.credit ? p.value : -p.value,
+      ),
+    );
+  }
+
+  // In date order, as you'd read them.
+  final sorted = [...out]..sort((a, b) => a.date.compareTo(b.date));
+  out
+    ..clear()
+    ..addAll([
+      for (var n = 0; n < sorted.length; n++)
+        StatementLine(
+          index: n,
+          date: sorted[n].date,
+          narration: sorted[n].narration,
+          amount: sorted[n].amount,
+        ),
+    ]);
+
+  // The statement's own totals: purchases and payments printed somewhere
+  // other than on the rows themselves.
+  final debit = out.fold<Paise>(0, (a, l) => l.amount < 0 ? a - l.amount : a);
+  final credit = out.fold<Paise>(0, (a, l) => l.amount > 0 ? a + l.amount : a);
+  final printed = <Paise, int>{};
+  for (final w in words) {
+    final v = _cardMoney(w.text);
+    if (v != null) printed[v.abs()] = (printed[v.abs()] ?? 0) + 1;
+  }
+  final onRows = <Paise, int>{};
+  for (final r in kept) {
+    onRows[r.picked!.value] = (onRows[r.picked!.value] ?? 0) + 1;
+  }
+  bool shown(Paise v) => v == 0 || (printed[v] ?? 0) > (onRows[v] ?? 0);
+  final checked =
+      out.isNotEmpty &&
+      (debit > 0 || credit > 0) &&
+      shown(debit) &&
+      shown(credit);
+
+  // Card number: "XX7913", "4147XXXXXXXX3144", "653029XXXXXX2485".
+  final text = [for (final l in lines) l.text];
+  String? number;
+  String? holder;
+  for (final t in text) {
+    number ??= RegExp(r'[0-9]{0,6}[Xx*]{2,}[\s-]?[Xx*]*[\s-]?([0-9]{4})\b')
+        .firstMatch(t)
+        ?.group(0);
+  }
+  holder = readStatementHeader(text).holder;
+  return ReadStatement(
+    lines: out,
+    headers: const ['Date', 'Details', 'Amount'],
+    roles: const [ColumnRole.date, ColumnRole.description, ColumnRole.amount],
+    warnings: [
+      if (!checked)
+        'Nectar couldn\'t find the statement\'s own totals to check these '
+            'rows against. Look over the list before using it.',
+    ],
+    holder: holder,
+    accountNumber: number,
+    isCard: true,
+    totalsChecked: checked,
+  );
 }

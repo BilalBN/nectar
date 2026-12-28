@@ -22,6 +22,9 @@ class WrongPassword implements Exception {}
 
 var _pdfReady = false;
 
+/// Tests set up the PDF library themselves.
+void statementPdfIsReady() => _pdfReady = true;
+
 /// Opens [bytes]. For a locked PDF, [askPassword] is called until it gives
 /// the right password or null (cancel → [WrongPassword]).
 Future<StatementSource> openStatement(
