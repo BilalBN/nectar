@@ -14,10 +14,12 @@ import '../theme.dart';
 import '../widgets.dart';
 
 /// Pick a statement for [account], read it, and open the comparison.
+/// With no [account], the statement's card number (or saved password)
+/// picks it, or you do.
 Future<void> checkStatement(
   BuildContext context,
   AppState state,
-  Account account,
+  Account? account,
 ) async {
   final file = await openFile(
     acceptedTypeGroups: const [

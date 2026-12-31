@@ -169,7 +169,7 @@ void main() {
       expect(d.type, TxnType.transfer);
       expect(d.toAccountId, hdfcCard.id);
       expect(d.accountId, hdfcBank.id);
-      expect(d.description, 'HDFC RuPay CC bill');
+      expect(d.description, 'HDFC RuPay CC bill payment');
     });
 
     test('top up a wallet from a card', () {

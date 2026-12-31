@@ -1026,6 +1026,55 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
     return roundRupee(received / (1 + g - t));
   }
 
+  /// The tax sums from what's typed so far (no account needed): invoice
+  /// before GST (typed, or worked out), GST, TDS, what should have come in,
+  /// and how far off what came is.
+  ({
+    Paise base,
+    bool guessed,
+    Paise gst,
+    Paise tds,
+    Paise expected,
+    Paise diff,
+  })?
+  _tax() {
+    final amt = readMoney(amount.text);
+    if (amt == null) return null;
+    final p = project;
+    final typed = readMoney(base.text);
+    final b = typed ?? _guessBase(amt, p);
+    final g = pctOf(b, readPct(gst.text) ?? p?.clientGstPct ?? 0);
+    final t = pctOf(b, readPct(tds.text) ?? p?.tdsPct ?? 0);
+    final expected = b + g - t;
+    return (
+      base: b,
+      guessed: typed == null,
+      gst: g,
+      tds: t,
+      expected: expected,
+      diff: amt - expected,
+    );
+  }
+
+  /// The line under "Invoice amount before GST".
+  String _baseHelp() {
+    final t = _tax();
+    if (t == null) {
+      return 'Leave this empty and Nectar works it out from the amount '
+          'received, GST and TDS.';
+    }
+    if (t.guessed) {
+      return 'Leave this empty and Nectar works it out: '
+          '${moneyExact(t.base)} before GST.';
+    }
+    final sum =
+        '${moneyExact(t.base)} + GST ${moneyExact(t.gst)} - TDS '
+        '${moneyExact(t.tds)} = ${moneyExact(t.expected)}';
+    if (t.diff.abs() < 100) return '$sum, the same as received.';
+    return '$sum. ${moneyExact(t.diff.abs())} '
+        '${t.diff > 0 ? 'more' : 'less'} came in than that.';
+  }
+
   Future<void> save() async {
     final next = _build();
     if (next == null) {
@@ -1047,7 +1096,7 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
   @override
   Widget build(BuildContext context) {
     final b = widget.state.bizBook;
-    final x = _build();
+    final x = _tax();
     return FormSheet(
       onSubmit: save,
       title: r == null
@@ -1082,17 +1131,15 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
               TaxFold(
                 summary: x == null
                     ? 'GST and TDS from the project'
-                    : 'Invoice ${moneyExact(x.invoiceBase)} + GST ${moneyExact(x.gst)}'
+                    : 'Invoice ${moneyExact(x.base)} + GST ${moneyExact(x.gst)}'
                           ' - TDS ${moneyExact(x.tds)}'
-                          '${x.variance == 0 ? '' : ' · ${moneyExact(x.variance)} off'}',
+                          '${x.diff.abs() < 100 ? '' : ' · ${moneyExact(x.diff)} off'}',
                 children: [
                   LabeledField(
                     label: 'Invoice amount before GST',
                     controller: base,
                     number: true,
-                    help:
-                        'Left empty, Nectar works it out from the amount, '
-                        'GST and TDS.',
+                    help: _baseHelp(),
                   ),
                   Row(
                     children: [
@@ -1117,11 +1164,11 @@ class _ReceiptEditorState extends State<_ReceiptEditor> {
                   ),
                   if (x != null)
                     Preview([
-                      ('Invoice before GST', moneyExact(x.invoiceBase)),
+                      ('Invoice before GST', moneyExact(x.base)),
                       ('GST', moneyExact(x.gst)),
                       ('TDS the client kept', moneyExact(x.tds)),
-                      ('Expected in the bank', moneyExact(x.netExpected)),
-                      ('Difference from what came', moneyExact(x.variance)),
+                      ('Expected in the bank', moneyExact(x.expected)),
+                      ('Difference from what came', moneyExact(x.diff)),
                     ]),
                 ],
               ),

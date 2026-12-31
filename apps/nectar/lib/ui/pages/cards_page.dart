@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import '../../platform/statement_passwords.dart';
 import '../../state/app_state.dart';
 import '../format.dart';
+import 'statement_page.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -28,11 +30,18 @@ class CardsPage extends StatelessWidget {
           subtitle:
               '${money(l.cardOutstanding)} outstanding · ${cards.length} cards',
           actions: [
+            // A card statement PDF: the card is found from its number.
+            FilledButton.icon(
+              key: const Key('statementPdf'),
+              onPressed: () => checkStatement(context, state, null),
+              icon: const Icon(Icons.upload_file_outlined, size: 18),
+              label: const Text('Add statement PDF'),
+            ),
             OutlinedButton.icon(
               key: const Key('addStatement'),
               onPressed: () => _addStatement(context, null),
-              icon: const Icon(Icons.receipt_long_outlined, size: 18),
-              label: const Text('Add statement'),
+              icon: const Icon(Icons.edit_note_outlined, size: 18),
+              label: const Text('Type a total'),
             ),
           ],
         ),
@@ -258,8 +267,23 @@ class _CardPanel extends StatelessWidget {
           TextButton(
             onPressed: onAddStatement,
             style: TextButton.styleFrom(padding: EdgeInsets.zero),
-            child: const Text('Add this month’s statement'),
+            child: const Text('Type this month’s statement total'),
           ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              key: Key('statementPdf-${card.id}'),
+              onPressed: () => checkStatement(context, state, card),
+              icon: const Icon(Icons.upload_file_outlined, size: 16),
+              label: const Text('Statement PDF'),
+            ),
+            _PasswordButton(card: card),
+          ],
+        ),
       ],
     );
     final right = Column(
@@ -350,5 +374,101 @@ class _DateField extends StatelessWidget {
       decoration: InputDecoration(labelText: label),
       child: Text(value == null ? '-' : fullDate(value!)),
     ),
+  );
+}
+
+/// This card's statement password: saved once, used for every month's PDF.
+/// Kept on this device only; never shown again once saved.
+class _PasswordButton extends StatefulWidget {
+  const _PasswordButton({required this.card});
+  final Account card;
+
+  @override
+  State<_PasswordButton> createState() => _PasswordButtonState();
+}
+
+class _PasswordButtonState extends State<_PasswordButton> {
+  bool? saved;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final all = await StatementPasswords.instance.all();
+    if (mounted) setState(() => saved = all.containsKey(widget.card.id));
+  }
+
+  Future<void> _edit() async {
+    final c = TextEditingController();
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('cardPassword'),
+        title: Text('${widget.card.name} statement password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              saved == true
+                  ? 'A password is saved. Type a new one to change it.'
+                  : 'The password the bank uses for this card\'s statement '
+                        'PDFs. It\'s the same every month.',
+              style: TextStyle(fontSize: 13, color: NColors.muted),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('cardPasswordField'),
+              controller: c,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+              onSubmitted: (v) => Navigator.of(ctx).pop(v),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Kept only on this device, never synced or backed up.',
+              style: TextStyle(fontSize: 12, color: NColors.muted),
+            ),
+          ],
+        ),
+        actions: [
+          if (saved == true)
+            TextButton(
+              key: const Key('forgetCardPassword'),
+              onPressed: () => Navigator.of(ctx).pop('\u0000forget'),
+              child: const Text('Forget it'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('saveCardPassword'),
+            onPressed: () => Navigator.of(ctx).pop(c.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    // (The box isn't disposed here: the dialog is still closing.)
+    if (r == null) return;
+    if (r == '\u0000forget') {
+      await StatementPasswords.instance.remove(widget.card.id);
+    } else if (r.isNotEmpty) {
+      await StatementPasswords.instance.save(widget.card.id, r);
+    }
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    key: Key('statementPassword-${widget.card.id}'),
+    onPressed: saved == null ? null : _edit,
+    icon: Icon(saved == true ? Icons.key : Icons.key_off_outlined, size: 16),
+    label: Text(saved == true ? 'Password saved' : 'Set statement password'),
   );
 }
