@@ -13,7 +13,6 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:macos_secure_bookmarks/macos_secure_bookmarks.dart';
 import 'package:nectar_core/nectar_core.dart';
 import 'package:path_provider/path_provider.dart';
@@ -102,8 +101,6 @@ class FileVault extends ChangeNotifier {
             });
           }
           _entered = true;
-        } on MissingPluginException {
-          _entered = true;
         } catch (e) {
           lastError =
               'Can\'t reach the Google Drive folder. Pick it again in '
@@ -131,13 +128,9 @@ class FileVault extends ChangeNotifier {
   Future<void> setDriveFolder(String path) async {
     String? mark;
     if (_sandbox) {
-      try {
-        final m = await SecureBookmarks().mint(Directory(path));
-        mark = base64Encode(m.bookmark);
-        _entered = false;
-      } on MissingPluginException {
-        // No bookmark service (tests): the folder is used as it is.
-      }
+      final m = await SecureBookmarks().mint(Directory(path));
+      mark = base64Encode(m.bookmark);
+      _entered = false;
     }
     await app.setPref('drive', {'path': path, 'bookmark': ?mark});
     notifyListeners();
