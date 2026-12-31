@@ -927,7 +927,11 @@ class _EntryEditorState extends State<EntryEditor> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      helperText: flagged ? 'Check this' : null,
+      helperText: !flagged
+          ? null
+          : field == 'description' && d.spellingFixed.isNotEmpty
+          ? 'Spelling corrected: ${d.spellingFixed.join(', ')}. Check this'
+          : 'Check this',
       helperStyle: TextStyle(color: NColors.warn, fontSize: 11),
       enabledBorder: flagged
           ? OutlineInputBorder(

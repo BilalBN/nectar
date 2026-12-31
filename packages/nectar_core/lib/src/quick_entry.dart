@@ -40,8 +40,11 @@ class Draft {
   String? mentionedPartyId;
 
   /// How sure Nectar is about each field: type, amount, account, toAccount,
-  /// category, entity, party, date.
+  /// category, entity, party, date, description.
   final Map<String, Confidence> confidence = {};
+
+  /// Words whose spelling Nectar corrected, as "typed → used".
+  final List<String> spellingFixed = [];
 
   /// Fields to highlight on the confirm card.
   List<String> get toCheck => [
@@ -100,6 +103,10 @@ class QuickEntry {
   final Map<String, double> _idf = {};
   final List<Set<String>> _historyTokens = [];
 
+  /// The words you use in descriptions, and how often: what spelling is
+  /// corrected towards.
+  final Map<String, int> _vocab = {};
+
   /// Adds a confirmed entry so later drafts learn from it.
   void learn(Txn t) {
     _history.add(t);
@@ -122,7 +129,7 @@ class QuickEntry {
     _readParty(d, lower, used);
     final rec = _readRecurring(d, lower);
 
-    d.description = _describe(words, used);
+    d.description = _spell(d, _describe(words, used));
     _fromHistory(d, rec);
     _fillDefaults(d);
     return d;
@@ -482,17 +489,36 @@ class QuickEntry {
           prep = w[i - 1];
           used[i - 1] = true;
         }
-        final billAfter =
-            end < w.length &&
-            const {
-              'bill',
-              'bills',
-              'payment',
-              'due',
-              'topup',
-              'top-up',
-            }.contains(w[end]);
+        const billWords = {
+          'bill',
+          'bills',
+          'payment',
+          'due',
+          'topup',
+          'top-up',
+        };
+        // "hdfc rupay card bill": the word card between them.
+        if (end + 1 < w.length &&
+            w[end] == 'card' &&
+            billWords.contains(w[end + 1])) {
+          used[end] = true;
+          end++;
+        }
+        var billAfter = end < w.length && billWords.contains(w[end]);
         if (billAfter) used[end] = true;
+        // "Bill payment HDFC Rupay": a card's bill, said before its name.
+        final isCard = owners.any(
+          (id) => accounts.any((a) => a.id == id && a.isCard),
+        );
+        if (!billAfter &&
+            isCard &&
+            prep == null &&
+            i > 0 &&
+            (w[i - 1] == 'bill' ||
+                (w[i - 1] == 'payment' && i > 1 && w[i - 2] == 'bill') ||
+                (w[i - 1] == 'paid' && i > 1 && w[i - 2] == 'bill'))) {
+          billAfter = true;
+        }
         mentions.add(_Mention(owners, prep, i, billAfter));
         i = end - 1;
         break;
@@ -575,8 +601,9 @@ class QuickEntry {
     bool has(String p) => RegExp(p).hasMatch(s);
     TxnType? t;
     if (has(
-      r' (got back|paid me back|returned me|received back|reimburs\w*) ',
-    )) {
+          r' (got back|paid me back|returned me|received back|reimburs\w*) ',
+        ) ||
+        _theyPaidBack(w)) {
       t = TxnType.gotBack;
     } else if (has(r' (lent|lend|loaned) ')) {
       t = TxnType.lent;
@@ -603,6 +630,30 @@ class QuickEntry {
       d.type = t;
       d.confidence['type'] = Confidence.high;
     }
+  }
+
+  /// "Ummi paid back 500", "Sajan returned 2000", "Vinod gave back": a
+  /// person's name right before it means they paid you back. "paid back
+  /// Ummi", "I repaid Vappi", "returned to Sajan" stay your repayment.
+  bool _theyPaidBack(List<String> w) {
+    final names = <String>{
+      for (final p in parties) ..._tokenize(p.name.toLowerCase()),
+    }..removeAll(const {'i', 'me', 'we', 'my', 'the', 'and'});
+    for (var i = 1; i < w.length; i++) {
+      final two = i + 1 < w.length ? '${w[i]} ${w[i + 1]}' : '';
+      final back =
+          two == 'paid back' ||
+          two == 'gave back' ||
+          two == 'sent back' ||
+          w[i] == 'repaid' ||
+          w[i] == 'returned';
+      if (!back) continue;
+      // "returned to Sajan": that's you returning it.
+      final after = w[i] == 'repaid' || w[i] == 'returned' ? i + 1 : i + 2;
+      if (after < w.length && w[after] == 'to') continue;
+      if (names.contains(w[i - 1])) return true;
+    }
+    return false;
   }
 
   bool _isWallet(String id) =>
@@ -792,6 +843,14 @@ class QuickEntry {
     for (final toks in _historyTokens) {
       for (final t in toks) {
         df[t] = (df[t] ?? 0) + 1;
+      }
+    }
+    _vocab.clear();
+    for (final t in _history) {
+      for (final w in RegExp(
+        r'[a-z]+',
+      ).allMatches(t.description.toLowerCase()).map((m) => m[0]!)) {
+        if (w.length >= 3) _vocab[w] = (_vocab[w] ?? 0) + 1;
       }
     }
     final n = max(_historyTokens.length, 1);
@@ -1164,8 +1223,32 @@ class QuickEntry {
           '';
       final to = accounts.where((a) => a.id == d.toAccountId).firstOrNull;
       d.description = d.type == TxnType.transfer && to != null
-          ? (to.isCard ? '${to.name} bill' : 'Transfer to ${name(to.id)}')
+          ? (to.isCard
+                ? '${to.name} bill payment'
+                : 'Transfer to ${name(to.id)}')
           : d.type.label;
+    }
+    // "Bill payment HDFC Rupay": the card words went to the account, so the
+    // card goes back into a description that would say only "Bill payment".
+    final to = accounts.where((a) => a.id == d.toAccountId).firstOrNull;
+    if (d.type == TxnType.transfer &&
+        to != null &&
+        to.isCard &&
+        const {
+          'bill',
+          'bill payment',
+          'bill paid',
+          'bill pay',
+          'card bill',
+          'card bill payment',
+          'cc bill',
+          'cc bill payment',
+          'credit card bill',
+          'credit card bill payment',
+          'payment',
+          'card payment',
+        }.contains(d.description.toLowerCase().trim())) {
+      d.description = '${to.name} bill payment';
     }
     if (d.entity != null && entityOn != null) {
       d.entity = entityOn!(d.entity!, d.date);
@@ -1185,6 +1268,56 @@ class QuickEntry {
   }
 
   // ---------------------------------------------------------- description
+
+  /// Corrects a misspelt word (5 letters or more) towards one you've used
+  /// before: one letter off in words up to 7 letters, two in longer ones, same first letter
+  /// ("movei" → "movie", "petorl" → "petrol"). Words you've used before,
+  /// short words, numbers and names in capitals are left alone. A
+  /// correction is flagged to check.
+  String _spell(Draft d, String text) {
+    if (_vocab.isEmpty || text.isEmpty) return text;
+    final out = <String>[];
+    for (final raw in text.split(' ')) {
+      final w = raw.toLowerCase();
+      // 5 letters or more: "move" isn't a typo of "movie".
+      final plain = RegExp(r'^[a-z]{5,}$').hasMatch(w);
+      // "IBM", "CAX": capitals are a name or a code, not a typo.
+      final caps = raw.length > 1 && raw == raw.toUpperCase();
+      if (!plain || caps || _vocab.containsKey(w)) {
+        out.add(raw);
+        continue;
+      }
+      final allowed = w.length >= 8 ? 2 : 1;
+      String? best;
+      var bestCount = 0;
+      var tie = false;
+      for (final e in _vocab.entries) {
+        if (e.value < 2 || e.key[0] != w[0]) continue;
+        if ((e.key.length - w.length).abs() > allowed) continue;
+        if (editDistance(w, e.key, allowed) > allowed) continue;
+        if (e.value > bestCount) {
+          best = e.key;
+          bestCount = e.value;
+          tie = false;
+        } else if (e.value == bestCount) {
+          tie = true;
+        }
+      }
+      if (best == null || tie) {
+        out.add(raw);
+        continue;
+      }
+      final fixed = raw[0] == raw[0].toUpperCase()
+          ? best[0].toUpperCase() + best.substring(1)
+          : best;
+      d.spellingFixed.add('$raw → $fixed');
+      out.add(fixed);
+    }
+    if (d.spellingFixed.isNotEmpty) {
+      d.confidence['description'] = Confidence.medium;
+    }
+    return out.join(' ');
+  }
 
   String _describe(List<String> words, List<bool> used) {
     final kept = [
