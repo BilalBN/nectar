@@ -25,9 +25,24 @@ class Reminders {
   /// closed).
   static bool get supported => Platform.isAndroid || Platform.isMacOS;
 
+  /// Couldn't be set up (no notification service here, as in tests).
+  bool _unavailable = false;
+
   Future<bool> _init() async {
     if (_ready) return true;
-    if (!supported) return false;
+    if (!supported || _unavailable) return false;
+    try {
+      await _setUp();
+    } catch (_) {
+      // No notifications on this device right now: everything else works.
+      _unavailable = true;
+      return false;
+    }
+    _ready = true;
+    return true;
+  }
+
+  Future<void> _setUp() async {
     tzdata.initializeTimeZones();
     await _plugin.initialize(
       settings: const InitializationSettings(
@@ -40,8 +55,6 @@ class Reminders {
         ),
       ),
     );
-    _ready = true;
-    return true;
   }
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
