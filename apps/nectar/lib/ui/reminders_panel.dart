@@ -1,4 +1,6 @@
-// Settings → Payment reminders (phone).
+// Settings → Payment reminders (phone and Mac).
+
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
@@ -73,7 +75,11 @@ class _RemindersPanelState extends State<RemindersPanel> {
               children: [
                 Expanded(
                   child: Text(
-                    'Notifications are turned off for Nectar on this phone.',
+                    Platform.isMacOS
+                        ? 'Notifications are turned off for Nectar. Turn them '
+                              'on in System Settings → Notifications → Nectar.'
+                        : 'Notifications are turned off for Nectar on this '
+                              'phone.',
                     style: TextStyle(fontSize: 12, color: NColors.warn),
                   ),
                 ),

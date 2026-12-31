@@ -1,5 +1,5 @@
-// Payment reminders on the phone: a notification the day before and on the
-// day of each regular payment and card bill. Rescheduled whenever Nectar
+// Payment reminders on the phone and the Mac: a notification the day before
+// and on the day of each regular payment and card bill. Rescheduled whenever Nectar
 // opens or something changes, so a payment you've logged stops reminding.
 
 import 'dart:async';
@@ -21,8 +21,9 @@ class Reminders {
   bool _ready = false;
   Timer? _soon;
 
-  /// Phones only.
-  static bool get supported => Platform.isAndroid;
+  /// Android phones and Macs (on the Mac they show even with Nectar
+  /// closed).
+  static bool get supported => Platform.isAndroid || Platform.isMacOS;
 
   Future<bool> _init() async {
     if (_ready) return true;
@@ -31,6 +32,12 @@ class Reminders {
     await _plugin.initialize(
       settings: const InitializationSettings(
         android: AndroidInitializationSettings('ic_stat_nectar'),
+        // Permission is asked separately, once (see [askPermission]).
+        macOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
       ),
     );
     _ready = true;
@@ -42,15 +49,26 @@ class Reminders {
         AndroidFlutterLocalNotificationsPlugin
       >();
 
-  /// Asks Android for permission to show notifications (Android 13+).
+  MacOSFlutterLocalNotificationsPlugin? get _mac => _plugin
+      .resolvePlatformSpecificImplementation<
+        MacOSFlutterLocalNotificationsPlugin
+      >();
+
+  /// Asks for permission to show notifications (Android 13+, the Mac).
   Future<bool> askPermission() async {
     if (!await _init()) return false;
+    if (Platform.isMacOS) {
+      return await _mac?.requestPermissions(alert: true, sound: true) ?? false;
+    }
     return await _android?.requestNotificationsPermission() ?? false;
   }
 
   /// Whether notifications are allowed for Nectar.
   Future<bool> allowed() async {
     if (!await _init()) return false;
+    if (Platform.isMacOS) {
+      return (await _mac?.checkPermissions())?.isEnabled ?? false;
+    }
     return await _android?.areNotificationsEnabled() ?? false;
   }
 
@@ -78,6 +96,7 @@ class Reminders {
           importance: Importance.high,
           priority: Priority.high,
         ),
+        macOS: DarwinNotificationDetails(presentSound: true),
       );
       final list = paymentReminders(s.book!, s.clock());
       for (final r in list) {
