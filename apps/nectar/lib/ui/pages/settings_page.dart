@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import '../../platform/statement_passwords.dart';
 import '../../platform/problem_log.dart';
 import '../../platform/reminders.dart';
 import '../../state/app_state.dart';
@@ -323,6 +324,17 @@ class SettingsPage extends StatelessWidget {
                         ),
                 ),
               row(
+                'Statement passwords',
+                'Passwords for locked card and bank statements, saved when '
+                    'you tick "Remember". Kept only on this device, never '
+                    'synced or backed up.',
+                OutlinedButton(
+                  key: const Key('statementPasswords'),
+                  onPressed: () => showStatementPasswords(context, state),
+                  child: const Text('See saved'),
+                ),
+              ),
+              row(
                 'Restore a backup',
                 'Shows what\'s in the file first; nothing changes until you '
                     'confirm.',
@@ -569,4 +581,76 @@ Future<void> showProblemLog(BuildContext context, AppState state) {
       ],
     ),
   );
+}
+
+/// The saved statement passwords, by account (never shown), to remove.
+Future<void> showStatementPasswords(BuildContext context, AppState state) =>
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('statementPasswordsBox'),
+        title: const Text('Saved statement passwords'),
+        content: SizedBox(width: 420, child: _SavedPasswords(state: state)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+
+class _SavedPasswords extends StatefulWidget {
+  const _SavedPasswords({required this.state});
+  final AppState state;
+
+  @override
+  State<_SavedPasswords> createState() => _SavedPasswordsState();
+}
+
+class _SavedPasswordsState extends State<_SavedPasswords> {
+  Map<String, String>? saved;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final m = await StatementPasswords.instance.all();
+    if (mounted) setState(() => saved = m);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = this.saved;
+    if (saved == null) return const LinearProgressIndicator();
+    if (saved.isEmpty) {
+      return const Text(
+        'None yet. When a locked statement opens, tick "Remember for this '
+        'card".',
+      );
+    }
+    final names = {for (final a in widget.state.book!.accounts) a.id: a.name};
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final id in saved.keys)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.key_outlined),
+            title: Text(names[id] ?? 'An account removed since'),
+            trailing: TextButton(
+              key: Key('forgetPassword-$id'),
+              onPressed: () async {
+                await StatementPasswords.instance.remove(id);
+                await _load();
+              },
+              child: const Text('Forget'),
+            ),
+          ),
+      ],
+    );
+  }
 }

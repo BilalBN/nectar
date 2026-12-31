@@ -24,6 +24,10 @@ enum FindingKind {
   /// One Nectar entry paid as several bank rows (50,000 + 36,042).
   split,
 
+  /// One bank row that is several Nectar entries (a ₹30,000 top-up and its
+  /// ₹930 charge, billed as one ₹30,930 row).
+  combined,
+
   /// Many small bank rows and a few Nectar entries that only make sense
   /// together, compared month by month (SIP and other investments).
   group,
@@ -79,7 +83,7 @@ class Finding {
     FindingKind.missing => line!.amount,
     FindingKind.extra => -_effectOn(txn!, txn!.accountId),
     FindingKind.amountDiffers => line!.amount - _signedFor(txn!, line!),
-    FindingKind.matched || FindingKind.split => 0,
+    FindingKind.matched || FindingKind.split || FindingKind.combined => 0,
     FindingKind.group => bankOut + bankIn - nectarTotal,
   };
 }
@@ -326,6 +330,56 @@ StatementReconciliation reconcile(
     if (found != null) split(t, found);
   }
 
+  // 2b. One bank row that is 2 or 3 Nectar entries within two days (a
+  //     top-up and its charge, billed together). At least one entry has
+  //     to look like the row, so unrelated amounts don't pair up by luck.
+  for (final l in lines) {
+    if (usedLine.contains(l.index)) continue;
+    final lw = _words(l.narration);
+    final pool = [
+      for (final t in txns)
+        if (!usedTxn.contains(t.id) &&
+            days(t.date, l.date) <= 2 &&
+            _effectOn(t, accountId) != 0 &&
+            (_effectOn(t, accountId) > 0) == (l.amount > 0) &&
+            _effectOn(t, accountId).abs() < l.amount.abs())
+          t,
+    ].take(12).toList();
+    List<Txn>? found;
+    for (var i = 0; i < pool.length && found == null; i++) {
+      for (var j = i + 1; j < pool.length && found == null; j++) {
+        final a = _effectOn(pool[i], accountId),
+            b = _effectOn(pool[j], accountId);
+        if (a + b == l.amount) found = [pool[i], pool[j]];
+        for (var k = j + 1; k < pool.length && found == null; k++) {
+          if (a + b + _effectOn(pool[k], accountId) == l.amount) {
+            found = [pool[i], pool[j], pool[k]];
+          }
+        }
+      }
+    }
+    if (found == null) continue;
+    final like = found.any(
+      (t) =>
+          _resembles(l.narration, _entryWords(book, t)) ||
+          _words(t.description).intersection(lw).isNotEmpty,
+    );
+    if (!like) continue;
+    usedLine.add(l.index);
+    for (final t in found) {
+      usedTxn.add(t.id);
+    }
+    findings.add(
+      Finding(
+        FindingKind.combined,
+        line: l,
+        lines: [l],
+        txns: found,
+        accountId: accountId,
+      ),
+    );
+  }
+
   // 3. Same day (±1) and the same payee words, but a different amount.
   for (final l in lines) {
     if (usedLine.contains(l.index)) continue;
@@ -522,6 +576,32 @@ Draft suggestEntry(
       ..description = 'Card bill via CRED';
     d.confidence['type'] = Confidence.medium;
   }
+  // "PAYMENT RECEIVED", "BBPS PAYMENT", "SI Payment Received, Thank You":
+  // you paid this card's bill, most likely from the account you usually
+  // pay it from.
+  if (!named && incoming && account.isCard && isCardPayment(l.narration)) {
+    final last = book.txns
+        .where(
+          (t) =>
+              t.type == TxnType.transfer &&
+              t.toAccountId == account.id &&
+              t.accountId != account.id,
+        )
+        .fold<Txn?>(
+          null,
+          (a, t) => a == null || t.date.isAfter(a.date) ? t : a,
+        );
+    d
+      ..type = TxnType.transfer
+      ..category = null
+      ..entity = null
+      ..partyId = null
+      ..accountId = last?.accountId
+      ..toAccountId = account.id
+      ..description = 'Card bill paid';
+    d.confidence['type'] = Confidence.high;
+    named = true;
+  }
   if (d.type == TxnType.transfer) {
     // Keep the other account the reader found; this one is fixed.
     final other = [
@@ -550,6 +630,13 @@ Draft suggestEntry(
   d.confidence['account'] = Confidence.high;
   return d;
 }
+
+/// A credit card row that is you paying the bill.
+bool isCardPayment(String narration) => RegExp(
+  r'payment received|thank you|\bbbps\b|\bpymt\b|autopay|auto debit|'
+  r'\bsi payment|payment - thank|neft payment|upi payment received',
+  caseSensitive: false,
+).hasMatch(narration);
 
 /// Bank codes at the start of an IFSC, and the word your account names use.
 const _bankCodes = {

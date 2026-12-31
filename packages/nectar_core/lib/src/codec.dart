@@ -90,6 +90,7 @@ Map<String, Object?> txnToJson(Txn t) => _clean({
   'source': t.source.name,
   'sheetRef': t.sheetRef,
   'biz': t.business == null ? null : bizTagToJson(t.business!),
+  'claimAmt': t.claimAmount,
 });
 
 Map<String, Object?> bizTagToJson(BizTag b) => _clean({
@@ -146,6 +147,7 @@ Txn txnFromJson(Map<String, Object?> j) => Txn(
   business: j['biz'] is Map
       ? bizTagFromJson((j['biz'] as Map).cast<String, Object?>())
       : null,
+  claimAmount: j['claimAmt'] as int?,
 );
 
 Map<String, Object?> recurringToJson(Recurring r) => _clean({

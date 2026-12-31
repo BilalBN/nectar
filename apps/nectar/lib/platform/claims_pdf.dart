@@ -101,7 +101,7 @@ Future<Uint8List> buildClaimsPdf({
                   e.txn.description,
                   e.company,
                   e.txn.claim.stage,
-                  _rs(e.txn.amount),
+                  _rs(e.txn.toClaimBack),
                   if (withBills)
                     (billNos[e.txn.id] ?? const []).map((n) => '#$n').join(' '),
                 ],
@@ -128,7 +128,7 @@ Future<Uint8List> buildClaimsPdf({
           pw.Align(
             alignment: pw.Alignment.centerRight,
             child: pw.Text(
-              'Total ${_rs(g.entries.fold(0, (t, e) => t + e.txn.amount))}',
+              'Total ${_rs(g.entries.fold(0, (t, e) => t + e.txn.toClaimBack))}',
               style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
             ),
           ),
@@ -141,7 +141,7 @@ Future<Uint8List> buildClaimsPdf({
     final caption =
         'Bill #${b.no} · ${fullDate(b.entry.txn.date)} · '
         '${b.entry.txn.description} · ${b.entry.company} · '
-        '${_rs(b.entry.txn.amount)}';
+        '${_rs(b.entry.txn.toClaimBack)}';
     if (b.pages.isEmpty) continue;
     for (final (i, page) in b.pages.indexed) {
       doc.addPage(
@@ -194,7 +194,7 @@ Future<Uint8List> buildClaimsPdf({
               padding: const pw.EdgeInsets.only(bottom: 6),
               child: pw.Text(
                 '#${b.no}  ${b.name} (${fullDate(b.entry.txn.date)}, '
-                '${b.entry.txn.description}, ${_rs(b.entry.txn.amount)}): '
+                '${b.entry.txn.description}, ${_rs(b.entry.txn.toClaimBack)}): '
                 '${b.note ?? ''}',
                 style: const pw.TextStyle(fontSize: 10),
               ),

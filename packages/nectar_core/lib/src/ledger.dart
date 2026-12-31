@@ -210,10 +210,13 @@ class Ledger {
         if (isSip) invested += t.amount;
         if (isPersonal && !isSip) personal += t.amount;
         if (!isPersonal) {
+          // The part of a company bill you don't claim back is yours.
+          final mine = isSip ? 0 : t.unclaimed;
+          personal += mine;
           byEntity.update(
             t.entity!,
-            (v) => v + t.amount,
-            ifAbsent: () => t.amount,
+            (v) => v + t.amount - mine,
+            ifAbsent: () => t.amount - mine,
           );
         }
       }

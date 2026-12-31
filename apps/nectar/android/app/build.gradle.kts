@@ -75,4 +75,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Reading bill photos on the phone. The Play services version keeps the
+    // app small: the phone fetches the reading model once.
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
 }

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'model.dart';
 import 'money.dart';
+import 'search.dart' show editDistance;
 
 enum Confidence { high, medium, low }
 
@@ -20,6 +21,10 @@ class Draft {
   String? category;
   String? entity;
   Claim claim = Claim.none;
+
+  /// What to claim back, when it isn't the whole bill (see
+  /// [Txn.claimAmount]).
+  Paise? claimAmount;
   String? partyId;
   String? recurringId;
 
@@ -149,17 +154,38 @@ class QuickEntry {
     'sunday',
   ];
 
+  /// [t] is [word], or a typo of it: one letter off in words of 6 or
+  /// more letters, two in longer ones ("yeseterday", "firday", "decmber").
+  /// Real words that happen to be close ("sundae", "toddy") don't count.
+  static bool near(String t, String word) {
+    if (t == word) return true;
+    if (const {'sundae', 'toddy', 'mondays', 'monkey'}.contains(t)) {
+      return false;
+    }
+    if (t.length < 5 || word.length < 5) return false;
+    if (!RegExp(r'^[a-z]+$').hasMatch(t)) return false;
+    final allowed = word.length >= 9 ? 2 : (word.length >= 6 ? 1 : 0);
+    if (allowed == 0) {
+      // "today": only letters swapped or one left out ("todya", "tody").
+      return word == 'today' &&
+          (t.length == 5 || t.length == 4) &&
+          editDistance(t, word, 1) <= 1 &&
+          t[0] == 't';
+    }
+    return editDistance(t, word, allowed) <= allowed;
+  }
+
   void _readDate(Draft d, List<String> w, List<bool> used, DateTime now) {
     for (var i = 0; i < w.length; i++) {
       final t = w[i];
-      if (t == 'today') {
+      if (near(t, 'today')) {
         used[i] = true;
         d.confidence['date'] = Confidence.high;
         return;
       }
-      if (t == 'yesterday') {
+      if (near(t, 'yesterday')) {
         used[i] = true;
-        if (i > 1 && w[i - 1] == 'before' && w[i - 2] == 'day') {
+        if (i > 1 && near(w[i - 1], 'before') && w[i - 2] == 'day') {
           used[i - 1] = used[i - 2] = true;
           d.date = now.subtract(const Duration(days: 2));
         } else {
@@ -169,7 +195,9 @@ class QuickEntry {
         d.confidence['date'] = Confidence.high;
         return;
       }
-      final wd = _weekdays.indexWhere((x) => t == x || t == x.substring(0, 3));
+      final wd = _weekdays.indexWhere(
+        (x) => t == x || t == x.substring(0, 3) || near(t, x),
+      );
       if (wd >= 0 && t.length >= 3) {
         var diff = (now.weekday - 1 - wd) % 7;
         if (diff == 0) diff = 7;
@@ -193,8 +221,8 @@ class QuickEntry {
           return;
         }
       }
-      // "23 nov" / "nov 23" / "23rd nov"
-      final m = _monthIndex(t);
+      // "23 nov" / "nov 23" / "23rd nov" / "23 decmber"
+      final m = _monthIndex(t) ?? _nearMonth(t);
       if (m != null) {
         int? day;
         var di = -1;
@@ -243,6 +271,27 @@ class QuickEntry {
     ];
     if (t.length == 3 || full.contains(t)) return i + 1;
     return null;
+  }
+
+  /// A misspelt month name: "decmber", "novmber" (only beside a day
+  /// number, so it's surely a date).
+  int? _nearMonth(String t) {
+    const full = [
+      'january',
+      'february',
+      'march',
+      'april',
+      'may',
+      'june',
+      'july',
+      'august',
+      'september',
+      'october',
+      'november',
+      'december',
+    ];
+    final i = full.indexWhere((m) => m.length >= 6 && near(t, m));
+    return i < 0 ? null : i + 1;
   }
 
   int? _dayNumber(String t) {
@@ -392,7 +441,7 @@ class QuickEntry {
         if (i + p.words.length > w.length) continue;
         var ok = true;
         for (var k = 0; k < p.words.length; k++) {
-          if (used[i + k] || w[i + k] != p.words[k]) {
+          if (used[i + k] || !_sameAccountWord(w[i + k], p.words[k])) {
             ok = false;
             break;
           }
@@ -450,6 +499,15 @@ class QuickEntry {
       }
     }
     return mentions;
+  }
+
+  /// An account word, or a typo of it one letter off ("rupya", "mayrua",
+  /// "induisnd"); short words must match exactly.
+  bool _sameAccountWord(String typed, String word) {
+    if (typed == word) return true;
+    if (typed.length < 5 || word.length < 5) return false;
+    if (!RegExp(r'^[a-z]+$').hasMatch(typed)) return false;
+    return editDistance(typed, word, 1) <= 1;
   }
 
   void _placeAccounts(Draft d, List<String> w, List<_Mention> ms) {

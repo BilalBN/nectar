@@ -27,7 +27,7 @@ class CompanyClaims {
 
   Paise total(Claim stage) => entries
       .where((e) => e.txn.claim == stage)
-      .fold(0, (s, e) => s + e.txn.amount);
+      .fold(0, (s, e) => s + e.txn.toClaimBack);
 
   Paise get toClaim => total(Claim.toClaim);
   Paise get claimed => total(Claim.claimed);
@@ -41,7 +41,7 @@ class CompanyClaims {
     final out = <String, Paise>{};
     for (final e in entries) {
       if (stages != null && !stages.contains(e.txn.claim)) continue;
-      out[e.company] = (out[e.company] ?? 0) + e.txn.amount;
+      out[e.company] = (out[e.company] ?? 0) + e.txn.toClaimBack;
     }
     return out;
   }
@@ -131,10 +131,22 @@ List<({String category, Paise amount, int count})> spendByCategory(
     if (!withLeftOut && !inSpend(t)) continue;
     final d = dateOnly(t.date);
     if (d.isBefore(f) || d.isAfter(e)) continue;
-    if (include != null && !include(t.entity)) continue;
+    // A company expense you claim only part of: the rest is yours.
+    final mine = t.unclaimed;
+    final Paise amount;
+    if (include == null) {
+      amount = t.amount;
+    } else if (include(t.entity)) {
+      amount = t.amount - mine;
+    } else if (mine > 0 && include('Personal')) {
+      amount = mine;
+    } else {
+      continue;
+    }
+    if (amount == 0) continue;
     final c = t.category ?? 'Uncategorised';
     final sign = t.type == TxnType.refund ? -1 : 1;
-    sums[c] = (sums[c] ?? 0) + sign * t.amount;
+    sums[c] = (sums[c] ?? 0) + sign * amount;
     counts[c] = (counts[c] ?? 0) + 1;
   }
   final out = [

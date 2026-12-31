@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nectar_core/nectar_core.dart';
 
+import '../platform/bill_text.dart';
 import '../platform/gallery.dart';
 import '../state/app_state.dart';
 import 'attachments.dart';
@@ -99,6 +100,11 @@ class _EntryEditorState extends State<EntryEditor> {
   late final TextEditingController description = TextEditingController(
     text: d.description,
   );
+
+  /// What to claim back, when not the whole bill (empty: the whole bill).
+  late final TextEditingController claimAmount = TextEditingController(
+    text: d.claimAmount == null ? '' : amountInput(d.claimAmount!),
+  );
   late final Set<String> check = d.toCheck.toSet();
   List<Issue> issues = const [];
   bool saving = false;
@@ -107,11 +113,81 @@ class _EntryEditorState extends State<EntryEditor> {
   @override
   void initState() {
     super.initState();
-    if (widget.attachNew) d.id ??= newId();
+    if (widget.attachNew) {
+      d.id ??= newId();
+      widget.state.addListener(_billsChanged);
+      // Bills shared into Nectar are already on it.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _billsChanged());
+    }
+  }
+
+  /// Bills already read, so each is read once.
+  final _readBills = <String>{};
+
+  /// What reading the bill filled in, shown under the bills.
+  String? billNote;
+  bool readingBill = false;
+
+  /// A bill attached to a new entry with no amount yet: read it on this
+  /// device and fill in the amount, date and shop, flagged to check.
+  Future<void> _billsChanged() async {
+    if (!mounted || readingBill || amount.text.trim().isNotEmpty) return;
+    final fresh = widget.state.book!
+        .filesFor('txn:${d.id}')
+        .where((a) => !_readBills.contains(a.id))
+        .toList();
+    if (fresh.isEmpty) return;
+    _readBills.addAll(fresh.map((a) => a.id));
+    setState(() => readingBill = true);
+    BillGuess? g;
+    try {
+      for (final a in fresh) {
+        final f = await widget.state.files.localFile(a);
+        if (f == null) continue;
+        g = await readBillFile(
+          a.name,
+          await f.readAsBytes(),
+          today: widget.state.today,
+        );
+        if (g != null) break;
+      }
+    } catch (_) {
+      // Couldn't read it: the form stays as it was.
+    }
+    if (!mounted) return;
+    setState(() {
+      readingBill = false;
+      if (g == null) return;
+      final filled = <String>[];
+      if (g.amount != null && amount.text.trim().isEmpty) {
+        amount.text = amountInput(g.amount!);
+        d.amount = g.amount;
+        check.add('amount');
+        filled.add('amount');
+      }
+      if (g.date != null && d.confidence['date'] != Confidence.high) {
+        d.date = dateOnly(g.date!);
+        check.add('date');
+        filled.add('date');
+      }
+      if (g.shop != null && description.text.trim().isEmpty) {
+        description.text = g.shop!;
+        d.description = g.shop!;
+        check.add('description');
+        filled.add('shop');
+      }
+      if (filled.isEmpty) return;
+      billNote =
+          'Read the ${_joinWords(filled)} from the bill. Check '
+          '${filled.length == 1 ? 'it' : 'them'} before saving.';
+      // The one-line card can't show guesses well: open the full form.
+      full = true;
+    });
   }
 
   @override
   void dispose() {
+    if (widget.attachNew) widget.state.removeListener(_billsChanged);
     // Closed without saving: bills attached to it go too.
     if (widget.attachNew && !saved && d.id != null) {
       final s = widget.state;
@@ -123,6 +199,7 @@ class _EntryEditorState extends State<EntryEditor> {
     }
     amount.dispose();
     description.dispose();
+    claimAmount.dispose();
     super.dispose();
   }
 
@@ -203,6 +280,8 @@ class _EntryEditorState extends State<EntryEditor> {
     final v = evaluateArithmetic(amount.text);
     d.amount = v == null ? null : rupeesToPaise(v);
     d.description = description.text.trim();
+    final c = evaluateArithmetic(claimAmount.text);
+    d.claimAmount = c == null ? null : rupeesToPaise(c);
     setState(() => saving = true);
     final result = await widget.onSave(d);
     if (!mounted) return;
@@ -430,6 +509,27 @@ class _EntryEditorState extends State<EntryEditor> {
                         ),
                       ],
                     ),
+                    if (d.claim.isClaimable) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const Key('claimAmount'),
+                        controller: claimAmount,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Amount to claim (₹)',
+                          hintText: amount.text.trim().isEmpty
+                              ? 'The whole bill'
+                              : 'The whole bill: ${amount.text.trim()}',
+                          helperText:
+                              'Only if it isn\'t the whole bill. Claiming '
+                              'less: the rest counts as your own spending.',
+                          helperMaxLines: 2,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ],
                   ],
                 ],
                 if (showParty) ...[
@@ -503,6 +603,37 @@ class _EntryEditorState extends State<EntryEditor> {
                 state: widget.state,
                 owner: 'txn:${d.id}',
               ),
+            ),
+          ),
+        if (widget.attachNew && (readingBill || billNote != null))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+            child: Row(
+              children: [
+                if (readingBill)
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  Icon(
+                    Icons.document_scanner_outlined,
+                    size: 16,
+                    color: NColors.warn,
+                  ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    readingBill ? 'Reading the bill…' : billNote!,
+                    key: const Key('billNote'),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: readingBill ? NColors.muted : NColors.warn,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         const Divider(),
@@ -1056,3 +1187,8 @@ Future<Party?> askNewPerson(
   if (made == null) return null;
   return state.saveParty(Party(id: '', name: made), isNew: true);
 }
+
+/// "amount, date and shop".
+String _joinWords(List<String> w) => w.length <= 1
+    ? w.join()
+    : '${w.take(w.length - 1).join(', ')} and ${w.last}';

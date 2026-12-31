@@ -9,6 +9,10 @@ import 'package:http/http.dart' as http;
 import 'package:nectar_core/nectar_core.dart';
 
 const _scope = 'https://www.googleapis.com/auth/spreadsheets';
+
+/// Read-only Drive: to find the bills' links for the sheet's Bill column.
+/// It sees only folders you share with the key's email.
+const _driveScope = 'https://www.googleapis.com/auth/drive.readonly';
 const _base = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 /// The email to share sheets with, from a key file. Null if it isn't one.
@@ -54,7 +58,7 @@ class GoogleSheetsAuth {
     try {
       return _client ??= await clientViaServiceAccount(
         ServiceAccountCredentials.fromJson(keyJson),
-        const [_scope],
+        const [_scope, _driveScope],
       ).timeout(GoogleSheets.callTimeout);
     } on TimeoutException {
       throw SheetsError(
